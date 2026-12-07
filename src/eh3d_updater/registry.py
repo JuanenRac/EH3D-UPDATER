@@ -13,6 +13,7 @@ the dashboard and updater creates one ``ProjectEntry`` from that file.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 
 from .project_manifest import ManifestComponent, MANIFEST_FILE, ProjectManifest
 
@@ -91,16 +92,41 @@ def github_native_version_url(entry: ProjectEntry, *, owner: str = GITHUB_OWNER,
     return f"https://raw.githubusercontent.com/{owner}/{entry.name}/{branch}/{entry.version_file}"
 
 
+#: Where the repositories are cloned and fetched from when nothing else is set.
+DEFAULT_SOURCE_BASE = f"https://github.com/{GITHUB_OWNER}"
+
+
+def source_base() -> str:
+    """The address the repositories are cloned and fetched from: the environment variable `EH3D_UPDATER_SOURCE_BASE`, else the setting `source_base_url`, else
+    GitHub. A mirror is an `https://` address or a folder of this computer that holds one repository per project (`<base>/<project>`). A value that is neither
+    is not used, and GitHub stays the source. With the default signature policy a mirror cannot serve anything else: only a release tag signed with the release
+    key is installed, wherever it comes from."""
+    import os
+
+    from .settings import load_settings
+
+    raw = os.environ.get("EH3D_UPDATER_SOURCE_BASE") or load_settings().get("source_base_url")
+    if isinstance(raw, str):
+        text = raw.strip().rstrip("/\\")
+        if text.lower().startswith("https://") and len(text) > len("https://"):
+            return text
+        if text and Path(text).is_dir():
+            return text
+    return DEFAULT_SOURCE_BASE
+
+
 def github_repo_url(entry: ProjectEntry, *, owner: str = GITHUB_OWNER) -> str:
-    """Return the public GitHub repository URL."""
+    """Return the address of the repository: on the configured source (see `source_base`) for the owner of the family, on GitHub for any other owner."""
+    if owner == GITHUB_OWNER:
+        return f"{source_base()}/{entry.name}"
     return f"https://github.com/{owner}/{entry.name}"
 
 
 def github_actions_url(entry: ProjectEntry, *, owner: str = GITHUB_OWNER) -> str:
     """Return the project's GitHub Actions page."""
-    return f"{github_repo_url(entry, owner=owner)}/actions"
+    return f"https://github.com/{owner}/{entry.name}/actions"
 
 
 def github_issues_url(entry: ProjectEntry, *, owner: str = GITHUB_OWNER) -> str:
     """Return the project's GitHub issues page."""
-    return f"{github_repo_url(entry, owner=owner)}/issues"
+    return f"https://github.com/{owner}/{entry.name}/issues"

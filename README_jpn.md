@@ -125,7 +125,9 @@ EH3D-UPDATER は、スイートを入手して最新に保つための手段で�
 | `profile` / `--profile` | なし（すべてのプロジェクト） | 定義済みのプロファイル名。未定義はエラー | `status`、`check`、`install`、`update` をステーション プロファイルのプロジェクトに限定 |
 | `backups_to_keep` / `clean-backups --keep` | 2 | 0 以上の整数 | プロジェクトごとに保持する以前のインストールの数。更新後も少なくとも 1 つは必ず保持されます |
 | `require_signed_commits`、`allowed_signers_file` / `EH3D_UPDATER_REQUIRE_SIGNED=1`、`EH3D_UPDATER_ALLOWED_SIGNERS` | オフ | オンまたはオフ | 許可された署名者が署名していないコミットを拒否。認識できない値はオン扱いとなり、警告が出ます |
-| `signature_policy` / `signature --set warn\|require`、ウィンドウのスイッチ「署名済みコミットを必須にする」 | warn | warn または require | 上の行を切り替える見えるスイッチ。`warn` は署名のないコミットをインストールしてその旨を表示し、`require` は拒否します。`EH3D_UPDATER_REQUIRE_SIGNED` は保存された選択より優先され、その間スイッチでは変更できません |
+| `signature_policy` / `signature --set release\|warn\|require`、ウィンドウのスイッチ「署名済みリリースだけをインストールする」 | release | release、warn または require | `release` はプロジェクトのリリース鍵で署名された最新のリリースタグ（`vX.Y.Z`）だけをインストールし、それがないリポジトリは拒否します。`warn` はブランチの先端を署名なしでインストールしてその旨を表示し、`require` は先端のコミットが許可された署名者に署名されているときだけインストールします。`EH3D_UPDATER_REQUIRE_SIGNED`（`release`、`1` または `0`）は保存された選択より優先され、その間スイッチでは変更できません |
+| `release_signers_file` | 組み込みのリリース鍵 | git の allowed-signers ファイル | リリースタグの署名に使える鍵（組み込みのものはプロジェクトの公開リリース鍵です） |
+| `source_base_url` / `EH3D_UPDATER_SOURCE_BASE` | GitHub | `https://` のアドレスまたはこのコンピューターのフォルダー | リポジトリを複製・更新する元（`<base>/<プロジェクト>`）。ミラーやインターネットのないコピー向けです。それ以外の値は使われず、元は GitHub のままです。既定の署名ポリシーでは、ミラーは署名済みのリリースしか提供できません |
 | `signature_expected_fingerprint` / `EH3D_UPDATER_EXPECTED_FINGERPRINT` | なし（信頼できる任意の鍵） | 鍵のフィンガープリント | 署名付きコミットのポリシーがオンのとき、署名鍵はこのフィンガープリントでなければなりません。有効な署名は git が鍵を信頼している場合（状態 G）にのみ受け入れられます |
 | `signature_accept_unknown_trust` | オフ | オンまたはオフ | 信頼が不明な鍵による有効な署名（状態 U）も受け入れます |
 | `allow_foreign_origin` | オフ | オンまたはオフ | `origin` がプロジェクトの公式リポジトリではないチェックアウトを更新します（既定では拒否） |

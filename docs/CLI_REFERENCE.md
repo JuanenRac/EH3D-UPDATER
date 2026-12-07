@@ -29,9 +29,10 @@ positional arguments:
                         staging folders) beyond the newest N per project.
     restore-backup      Put the newest kept previous installation of ONE
                         project back in place (the current one is kept too).
-    signature           Show whether an unsigned commit is installed with a
-                        warning (warn, the default) or refused (require);
-                        --set changes it.
+    signature           Show whether only a signed release is installed
+                        (release, the default), an unsigned commit is refused
+                        (require) or installed with a warning (warn); --set
+                        changes it.
     evidence            Verify the hash chain of the evidence log, optionally
                         exporting it as one JSON file.
 
@@ -137,7 +138,7 @@ unsigned commits are refused and whether the build check would run, and exits `0
 $ eh3d-updater --cli install EH3D-EXAMPLE --preview
 Preview of the installation of EH3D-EXAMPLE into /work (nothing is changed):
   - clone https://github.com/JuanenRac/EH3D-EXAMPLE into /work/EH3D-EXAMPLE (through a hidden staging folder, moved into place when the clone is accepted)
-  - commit signatures: not required, an unsigned commit is installed with a warning
+  - signatures: release, only the newest release tag signed with the release key is installed and anything else is refused (see `signature`)
   - the manifest of the clone must be valid and name this project
   - run the build check of the project (its build-test script, or else its test script); if it fails the new folder is removed
 Nothing was changed. Run the same command without --preview to install.
@@ -291,18 +292,34 @@ update: the installation being replaced is itself kept (as a new backup, so the
 swap can be undone), nothing is deleted, a failure between the two renames puts
 the original back, and the program running right now is never replaced.
 
-### `signature [--set {warn,require}]`
+### `signature [--set {release,warn,require}]`
 
-Shows the commit-signature policy in force and how to change it. `warn` (the
-default) installs an unsigned commit and the steps say that it is not signed;
-`require` refuses an unsigned or untrusted commit before anything is built and
-installs nothing. `--set` saves the choice as `signature_policy` in the settings
-file and clears the older `require_signed_commits` flag, so `--set warn` really
-turns the strict mode off. The window has the same switch ("Require signed
-commits"). The environment variable `EH3D_UPDATER_REQUIRE_SIGNED` wins over the
-saved choice: while it is set, `--set` saves nothing and exits with 1, and the
-switch of the window is shown but cannot change it. `update --preview` shows
-whether the candidate commit is signed in both modes, and `status` prints the
+```
+$ eh3d-updater --cli signature -h
+usage: eh3d-updater --cli signature [-h] [--set {release,warn,require}]
+
+options:
+  -h, --help            show this help message and exit
+  --set {release,warn,require}
+                        Save this choice in the settings file (the environment
+                        variable EH3D_UPDATER_REQUIRE_SIGNED wins over it).
+```
+
+Shows the signature policy in force and how to change it. `release` (the
+default) installs only the newest release tag (`vX.Y.Z`) of the project, and only
+when it is an annotated tag signed with the release key of the project (built in;
+`release_signers_file` names another allowed-signers file); a repository without
+such a tag is refused, and the version of the manifest must be the one of the
+tag. `warn` installs the tip of the branch and the steps say when its commit is
+not signed; `require` refuses an unsigned or untrusted commit before anything is
+built and installs nothing. `--set` saves the choice as `signature_policy` in
+the settings file and clears the older `require_signed_commits` flag, so
+`--set warn` really turns the strict modes off. The window has the same switch
+("Install only signed releases": on is `release`, off is `warn`). The
+environment variable `EH3D_UPDATER_REQUIRE_SIGNED` (`release`, `1` for require,
+`0` for warn) wins over the saved choice: while it is set, `--set` saves nothing
+and exits with 1, and the switch of the window is shown but cannot change it.
+`update --preview` shows the candidate in every mode, and `status` prints the
 mode in force.
 
 ### `evidence [--workspace PATH] [--export FILE]`
@@ -336,7 +353,7 @@ lines (or the whole file) is not detected. It is a record against mistakes.
 
 `~/.eh3d_updater_settings.json` (written atomically) holds the remembered
 choices: `lang`, `workspace_root`, `backups_to_keep` (default 2; an update always keeps at least 1),
-`signature_policy` (`warn`, the default: an unsigned revision is installed and the steps say so; `require`: it is refused; the older `require_signed_commits: true` means `require`; a value that is not recognised, such as `"required"` or `"on"`, is treated as `require` and the steps warn about it) / `allowed_signers_file`. A good signature is accepted only when git trusts its key (status `G`); `signature_accept_unknown_trust: true` also accepts a key of unknown trust (status `U`), and `signature_expected_fingerprint` (or `EH3D_UPDATER_EXPECTED_FINGERPRINT`) binds the signature to one key: the signing key or its primary key must have that fingerprint. `allow_foreign_origin: true` lets a checkout whose `origin` is not the official repository be updated (refused by default). If the health check a project declares fails after an update, the previous installation is put back by itself and the failed one is kept as `<name>.failed-xxxxxxxx`. Station profiles:
+`signature_policy` (`release`, the default: only the newest release tag signed with the release key is installed, see `signature`; `warn`: the tip of the branch is installed and an unsigned revision is told in the steps; `require`: an unsigned revision is refused; the older `require_signed_commits: true` means `require`; a value that is not recognised, such as `"required"` or `"on"`, is treated as `require` and the steps warn about it) / `allowed_signers_file`. A good signature is accepted only when git trusts its key (status `G`); `signature_accept_unknown_trust: true` also accepts a key of unknown trust (status `U`), and `signature_expected_fingerprint` (or `EH3D_UPDATER_EXPECTED_FINGERPRINT`) binds the signature to one key: the signing key or its primary key must have that fingerprint. `release_signers_file` names the allowed-signers file of the release tags (the release key of the project is built in). `source_base_url` (or `EH3D_UPDATER_SOURCE_BASE`) is where the repositories are cloned and fetched from, `<base>/<project>`: an `https://` address or a folder of this computer, for a mirror or a copy without internet (GitHub by default; any other value is not used). `allow_foreign_origin: true` lets a checkout whose `origin` is not the official repository be updated (refused by default). If the health check a project declares fails after an update, the previous installation is put back by itself and the failed one is kept as `<name>.failed-xxxxxxxx`. Station profiles:
 
 ```json
 {

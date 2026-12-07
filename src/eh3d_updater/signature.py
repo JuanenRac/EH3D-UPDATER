@@ -3,15 +3,21 @@
 # Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
 # GPL-3.0-or-later - see LICENSE
 # =============================================================================
-"""Commit-signature policy: warn by default, require on request.
+"""Signature policy: only signed releases by default, signed commits or a warning on request.
 
-By default the updater trusts whatever the GitHub remote serves (a
-compromised account or repository could push a commit that this tool would
-then build and run). The policy decides what happens with a revision that
-carries no valid GPG or SSH signature (`git verify-commit`):
+A compromised account or repository could push a commit that this tool would
+then build and run, so the policy decides which revision may be installed:
 
-* `warn` (the default): the install or update goes ahead, and the window and
-  the command line state in the steps that the revision is not signed.
+* `release` (the default): the candidate is the newest release tag (`vX.Y.Z`)
+  of the repository, never the tip of its branch, and that tag must carry an
+  SSH signature made with the release key of EH3D (its public half is built
+  into this tool, see `RELEASE_ALLOWED_SIGNERS`; `release_signers_file` names
+  another allowed-signers file when the key changes). The version in the
+  manifest of the tagged commit must be the version of the tag. A repository
+  with no signed release tag is refused, and nothing in it is built.
+* `warn`: the tip of the branch is installed even when the commit is not
+  signed, and the window and the command line state in the steps that the
+  revision is not signed. It has to be chosen explicitly.
 * `require`: the candidate revision - the fresh clone's HEAD, or the fetched
   FETCH_HEAD of an update - must carry a valid signature BEFORE its manifest
   is read or anything in it is built. A refused candidate leaves the
@@ -39,12 +45,14 @@ is accepted.
 or with the environment variable `EH3D_UPDATER_REQUIRE_SIGNED=1` (and
 `EH3D_UPDATER_ALLOWED_SIGNERS=<file>`). `allowed_signers_file` is the
 OpenSSH allowed-signers file used for SSH-signed commits; GPG-signed
-commits are checked against the user's own GPG keyring.
+commits are checked against the user's own GPG keyring. The variable also
+takes `release`; `0` chooses `warn`.
 """
 from __future__ import annotations
 
 import os
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -52,8 +60,16 @@ from .messages import coded
 from .settings import load_settings, save_settings
 
 
+#: The public half of the key that signs the releases of EH3D (the one published in RELEASE_KEY.md of EH3D-DOCS), as one line of an OpenSSH
+#: allowed-signers file. The setting `release_signers_file` names another file when the key is changed.
+RELEASE_ALLOWED_SIGNERS = "eh3d-release ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILidTpyj1I0Eegn/A2tt+ATI9kbY74PhtPxKbQfszYHl\n"
+#: The fingerprint of that key, for the messages.
+RELEASE_KEY_FINGERPRINT = "SHA256:yUsqDokXpCjmjnMQZIe1rTF3a7xAejiP9KhRLI5hqKo"
+
+
 @dataclass(frozen=True)
 class SignaturePolicy:
+    #: something must verify before anything is installed: a signed release tag (`release_tags`) or a signed commit
     required: bool = False
     allowed_signers_file: str | None = None
     #: "setting=value" of a policy value that is not recognised; the policy then fails closed (`required` is True) and the install says so
@@ -62,15 +78,22 @@ class SignaturePolicy:
     expected_fingerprint: str | None = None
     #: accept a good signature whose key trust is unknown (git status U)
     accept_unknown_trust: bool = False
+    #: the candidate is the newest release tag, signed with the release key (the `release` mode, the default of `current_policy`)
+    release_tags: bool = False
+    #: the allowed-signers file of the release key; None uses the key built into this tool
+    release_signers_file: str | None = None
 
     @property
     def mode(self) -> str:
-        """"require" refuses an unsigned revision, "warn" (the default) installs it and says so."""
+        """"release" installs only a signed release tag, "require" refuses an unsigned commit, "warn" installs it and says so."""
+        if self.release_tags:
+            return "release"
         return "require" if self.required else "warn"
 
 
 _ENV_ON = {"1", "true", "yes"}
 _ENV_OFF = {"0", "false", "no"}
+_ENV_RELEASE = {"release"}
 
 
 def current_policy() -> SignaturePolicy:
@@ -83,36 +106,44 @@ def current_policy() -> SignaturePolicy:
     (signatures required) and `invalid` names the setting so the install warns."""
     settings = load_settings()
     invalid: str | None = None
+    # nothing chosen: only a signed release is installed
+    release = False
     env_raw = os.environ.get("EH3D_UPDATER_REQUIRE_SIGNED", "")
     env_required = env_raw.strip().lower()
     if env_required in _ENV_ON:
         required = True
     elif env_required in _ENV_OFF:
         required = False
+    elif env_required in _ENV_RELEASE:
+        required = release = True
     elif env_required:
         required, invalid = True, f"EH3D_UPDATER_REQUIRE_SIGNED={env_raw.strip()!r}"
     else:
-        required = False
+        required = release = True
         mode = settings.get("signature_policy")
         if mode is not None:
-            if isinstance(mode, str) and mode.strip().lower() in ("require", "warn"):
-                required = mode.strip().lower() == "require"
+            text = mode.strip().lower() if isinstance(mode, str) else None
+            if text in MODES:
+                required, release = text != "warn", text == "release"
             else:
-                required, invalid = True, f"signature_policy={mode!r}"
+                required, release, invalid = True, False, f"signature_policy={mode!r}"
         flag = settings.get("require_signed_commits")
         if flag is True:
-            required = True
+            required, release = True, False
         elif flag is not None and flag is not False:
-            required, invalid = True, invalid or f"require_signed_commits={flag!r}"
+            required, release, invalid = True, False, invalid or f"require_signed_commits={flag!r}"
     signers = os.environ.get("EH3D_UPDATER_ALLOWED_SIGNERS") or settings.get("allowed_signers_file")
     fingerprint = os.environ.get("EH3D_UPDATER_EXPECTED_FINGERPRINT") or settings.get("signature_expected_fingerprint")
     expected = _normalize_fingerprint(fingerprint) if isinstance(fingerprint, str) else ""
+    release_signers = settings.get("release_signers_file")
     return SignaturePolicy(
         required,
         signers if isinstance(signers, str) and signers else None,
         invalid,
         expected or None,
         settings.get("signature_accept_unknown_trust") is True,
+        release,
+        release_signers if isinstance(release_signers, str) and release_signers else None,
     )
 
 
@@ -166,14 +197,65 @@ def _trust_problem(repo: Path, revision: str, policy: SignaturePolicy) -> str | 
 
 
 def verify_revision(repo: Path, revision: str, policy: SignaturePolicy) -> str | None:
-    """None when `revision` is acceptable under `policy`, otherwise the reason it is refused. Only the strict mode refuses; the default mode accepts everything (the caller
-    asks `unsigned_reason` to warn)."""
-    if not policy.required:
+    """None when `revision` is acceptable under `policy`, otherwise the reason it is refused. Only the strict mode refuses a commit; the warn mode accepts everything (the
+    caller asks `unsigned_reason` to warn) and the release mode checks the release tag instead, with `release_candidate`."""
+    if not policy.required or policy.release_tags:
         return None
     return unsigned_reason(repo, revision, policy)
 
 
-MODES = ("warn", "require")
+_SSH_SIGNATURE = b"-----BEGIN SSH SIGNATURE-----"
+
+
+def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, timeout=60)
+
+
+def release_candidate(repo: Path, policy: SignaturePolicy) -> tuple[str, str] | str:
+    """The newest release tag of `repo` (`vX.Y.Z`, by version) and the commit it names, when the tag is an annotated tag that carries an SSH signature made with
+    the release key; otherwise why it is refused (a coded message). Only the newest tag is taken: an older signed tag is never installed in its place, and a newer
+    tag that is not signed stops the installation rather than being skipped."""
+    try:
+        listed = _git(repo, "tag", "--list", "v[0-9]*", "--sort=-version:refname")
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return coded("release_tag_unsigned", tag="?", reason=f"could not run git tag: {exc}")
+    tags = [line.strip() for line in listed.stdout.splitlines() if line.strip()] if listed.returncode == 0 else []
+    if not tags:
+        return coded("release_no_tag")
+    tag = tags[0]
+    try:
+        kind = _git(repo, "cat-file", "-t", f"refs/tags/{tag}")
+        raw = subprocess.run(["git", "cat-file", "tag", f"refs/tags/{tag}"], cwd=repo, capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return coded("release_tag_unsigned", tag=tag, reason=f"could not read the tag: {exc}")
+    if kind.stdout.strip() != "tag" or raw.returncode != 0:
+        return coded("release_tag_unsigned", tag=tag, reason="a lightweight tag carries no signature")
+    # a GPG signature would be checked against the keyring of this computer, not against the release key: only an SSH signature is taken
+    if _SSH_SIGNATURE not in raw.stdout:
+        return coded("release_tag_unsigned", tag=tag, reason="the tag has no SSH signature")
+    signers = policy.release_signers_file
+    with tempfile.TemporaryDirectory(prefix="eh3d-release-key-") as folder:
+        if signers is None:
+            built_in = Path(folder) / "allowed_signers"
+            built_in.write_text(RELEASE_ALLOWED_SIGNERS, encoding="utf-8")
+            signers = str(built_in)
+        elif not Path(signers).is_file():
+            return coded("release_tag_unsigned", tag=tag, reason=f"the file of release signers {signers} does not exist")
+        try:
+            checked = _git(repo, "-c", f"gpg.ssh.allowedSignersFile={signers}", "verify-tag", tag)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return coded("release_tag_unsigned", tag=tag, reason=f"could not run git verify-tag: {exc}")
+    if checked.returncode != 0:
+        detail = (checked.stderr or checked.stdout).strip().splitlines()
+        return coded("release_tag_unsigned", tag=tag, reason=detail[-1] if detail else f"git verify-tag ended with {checked.returncode}")
+    commit = _git(repo, "rev-parse", f"refs/tags/{tag}^{{commit}}")
+    sha = commit.stdout.strip() if commit.returncode == 0 else ""
+    if not sha:
+        return coded("release_tag_unsigned", tag=tag, reason="the tag does not name a commit")
+    return tag, sha
+
+
+MODES = ("release", "warn", "require")
 
 
 def mode_locked_by_environment() -> bool:
@@ -182,7 +264,7 @@ def mode_locked_by_environment() -> bool:
 
 
 def save_policy_mode(mode: str) -> None:
-    """Saves the choice of the switch (`warn` or `require`) in the settings file.
+    """Saves the choice of the switch (`release`, `warn` or `require`) in the settings file.
 
     It writes `signature_policy` and also clears the older `require_signed_commits`, which would otherwise keep the strict mode on after the person chose `warn`.
     Any other value raises `ValueError` and nothing is saved."""
@@ -193,14 +275,17 @@ def save_policy_mode(mode: str) -> None:
 
 def describe_policy(policy: SignaturePolicy) -> list[str]:
     """The lines that tell what the policy in force does, and how to change it. Used by `signature` and by the preview of an installation."""
-    if policy.required:
+    if policy.release_tags:
+        key = policy.release_signers_file or f"the release key {RELEASE_KEY_FINGERPRINT}"
+        lines = [f"Signatures: release (the default: only the newest release tag, signed with {key}, is installed; anything else is refused)."]
+    elif policy.required:
         lines = ["Commit signatures: require (an unsigned or untrusted commit is refused and nothing is installed)."]
     else:
-        lines = ["Commit signatures: warn (the default: an unsigned commit is installed and the steps say that it is not signed)."]
+        lines = ["Commit signatures: warn (the tip of the branch is installed; an unsigned commit is installed and the steps say that it is not signed)."]
     if policy.invalid:
         lines.append(f"WARNING: the setting {policy.invalid} is not recognised and is treated as require.")
     if mode_locked_by_environment():
         lines.append("It is set by the environment variable EH3D_UPDATER_REQUIRE_SIGNED, which wins over the saved choice.")
     else:
-        lines.append("Change it with `eh3d-updater --cli signature --set require` (or warn), or with the switch of the window.")
+        lines.append("Change it with `eh3d-updater --cli signature --set release` (or require, or warn), or with the switch of the window.")
     return lines

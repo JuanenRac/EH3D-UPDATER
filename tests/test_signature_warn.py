@@ -3,7 +3,7 @@
 # Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
 # GPL-3.0-or-later - see LICENSE
 # =============================================================================
-"""The default signature policy is "warn": an unsigned revision is installed or updated and the steps say that it is not signed; "require" refuses it."""
+"""The signature policy "warn": an unsigned revision is installed or updated and the steps say that it is not signed; "require" refuses it. The default is "release"."""
 from __future__ import annotations
 
 import json
@@ -16,11 +16,19 @@ from test_install import entry, git, write_manifest
 from test_signature import _remote_with_one_commit
 
 
-def test_the_default_policy_is_warn(monkeypatch, tmp_path: Path):
+def test_the_default_policy_installs_only_signed_releases(monkeypatch, tmp_path: Path):
     monkeypatch.delenv("EH3D_UPDATER_REQUIRE_SIGNED", raising=False)
     monkeypatch.setattr(settings, "SETTINGS_PATH", tmp_path / "settings.json")
     policy = current_policy()
-    assert policy.required is False and policy.mode == "warn"
+    assert policy.required is True and policy.release_tags is True and policy.mode == "release"
+
+
+def _warn(monkeypatch, tmp_path: Path) -> None:
+    """Chooses "warn" in the settings file, as the switch of the window or `signature --set warn` does."""
+    monkeypatch.delenv("EH3D_UPDATER_REQUIRE_SIGNED", raising=False)
+    path = tmp_path / "settings.json"
+    monkeypatch.setattr(settings, "SETTINGS_PATH", path)
+    path.write_text(json.dumps({"signature_policy": "warn"}), encoding="utf-8")
 
 
 def test_require_can_be_chosen_in_the_settings_both_ways(monkeypatch, tmp_path: Path):
@@ -45,8 +53,7 @@ def test_an_unsigned_revision_has_a_reason_whatever_the_mode(tmp_path: Path):
 def test_an_unsigned_fresh_install_goes_ahead_and_the_steps_say_it_is_not_signed(tmp_path: Path, monkeypatch):
     remote = _remote_with_one_commit(tmp_path, signing_key=None)
     monkeypatch.setattr(install, "github_repo_url", lambda _entry: str(remote))
-    monkeypatch.delenv("EH3D_UPDATER_REQUIRE_SIGNED", raising=False)
-    monkeypatch.setattr(settings, "SETTINGS_PATH", tmp_path / "settings.json")
+    _warn(monkeypatch, tmp_path)
     workspace = tmp_path / "ws"
     workspace.mkdir()
     steps: list[object] = []
@@ -85,8 +92,7 @@ def test_an_unsigned_update_goes_ahead_with_the_warning(tmp_path: Path, monkeypa
     git("commit", "-m", "v2 unsigned", cwd=seed)
     git("push", "origin", "HEAD", cwd=seed)
     monkeypatch.setattr(install, "github_repo_url", lambda _entry: str(remote))
-    monkeypatch.delenv("EH3D_UPDATER_REQUIRE_SIGNED", raising=False)
-    monkeypatch.setattr(settings, "SETTINGS_PATH", tmp_path / "settings.json")
+    _warn(monkeypatch, tmp_path)
     steps: list[object] = []
     result = clone_or_pull(entry(), tmp_path, verify_build=False, progress=lambda phase, text: steps.append(text))
     assert result.ok, result.message

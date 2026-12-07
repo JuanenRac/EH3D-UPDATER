@@ -125,7 +125,9 @@ EH3D-UPDATER 是获取套件并保持最新的途径。位于四个生态系统�
 | `profile` / `--profile` | 无（所有项目） | 已定义的配置名称；未定义的名称是错误 | 把 `status`、`check`、`install` 和 `update` 限制在某个工位配置的项目内 |
 | `backups_to_keep` / `clean-backups --keep` | 2 | 0 或更大的整数 | 每个项目保留多少个之前的安装；更新后始终至少保留 1 个 |
 | `require_signed_commits`、`allowed_signers_file` / `EH3D_UPDATER_REQUIRE_SIGNED=1`、`EH3D_UPDATER_ALLOWED_SIGNERS` | 关 | 开或关 | 拒绝未由允许的签名者签名的提交；无法识别的值按开处理，并给出警告 |
-| `signature_policy` / `signature --set warn\|require`，窗口中的开关“要求提交已签名” | warn | warn 或 require | 上一行的可见开关：`warn` 安装未签名的提交并给出提示，`require` 拒绝它；`EH3D_UPDATER_REQUIRE_SIGNED` 优先于已保存的选择，此时开关无法更改 |
+| `signature_policy` / `signature --set release\|warn\|require`，窗口中的开关“仅安装已签名的发布” | release | release、warn 或 require | `release` 只安装用本项目发布密钥签名的最新发布标签（`vX.Y.Z`），没有此类标签的仓库将被拒绝；`warn` 安装分支的最新提交（未签名）并给出提示；`require` 仅在该提交由允许的签名者签名时才安装；`EH3D_UPDATER_REQUIRE_SIGNED`（`release`、`1` 或 `0`）优先于已保存的选择，此时开关无法更改 |
+| `release_signers_file` | 内置的发布密钥 | git 的 allowed-signers 文件 | 发布标签可以使用的签名密钥（内置的是本项目的公开发布密钥） |
+| `source_base_url` / `EH3D_UPDATER_SOURCE_BASE` | GitHub | 一个 `https://` 地址或本机的一个文件夹 | 克隆和更新仓库的来源（`<base>/<项目>`），用于镜像或无网络的副本；其他值不会被使用，来源仍为 GitHub；在默认签名策略下，镜像只能提供已签名的发布 |
 | `signature_expected_fingerprint` / `EH3D_UPDATER_EXPECTED_FINGERPRINT` | 无（任何受信任的密钥） | 密钥指纹 | 开启签名提交策略时，签名密钥必须是此指纹；只有当 git 信任该密钥（状态 G）时才接受有效签名 |
 | `signature_accept_unknown_trust` | 关 | 开或关 | 也接受信任状态未知的密钥所作的有效签名（状态 U） |
 | `allow_foreign_origin` | 关 | 开或关 | 更新 `origin` 不是项目官方仓库的检出（默认拒绝） |

@@ -382,7 +382,7 @@ class UpdaterBridge(QObject):
 
     @Property(bool, notify=signatureChanged)
     def requireSigned(self) -> bool:
-        """The switch of the window: whether an unsigned or untrusted commit is refused (`require`) or installed with a warning (`warn`, the default)."""
+        """The switch of the window: on when something must verify before it is installed (`release`, the default, or `require`), off for `warn`."""
         return False if self._ephemeral else current_policy().required
 
     @Property(bool, notify=signatureChanged)
@@ -395,7 +395,8 @@ class UpdaterBridge(QObject):
         if self._ephemeral or mode_locked_by_environment():
             self.signatureChanged.emit()
             return
-        save_policy_mode("require" if required else "warn")
+        # on is the safe default (only signed releases); off installs the tip of the branch with a warning
+        save_policy_mode("release" if required else "warn")
         self._append_activity(self.text("log_signature_require" if required else "log_signature_warn"))
         self.signatureChanged.emit()
 

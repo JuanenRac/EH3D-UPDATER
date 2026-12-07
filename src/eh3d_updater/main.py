@@ -476,13 +476,15 @@ def signature_summary() -> str:
     from . import signature
 
     policy = signature.current_policy()
+    if policy.release_tags:
+        return "Signatures: release (only the newest release tag signed with the release key is installed; `signature` shows how to change it)"
     if policy.required:
         return "Commit signatures: require (an unsigned commit is refused; `signature` shows how to change it)"
-    return "Commit signatures: warn (an unsigned commit is installed with a warning; `signature --set require` refuses it)"
+    return "Commit signatures: warn (an unsigned commit is installed with a warning; `signature --set release` installs only signed releases)"
 
 
 def cmd_signature(args: argparse.Namespace) -> int:
-    """Shows the commit-signature policy in force and, with `--set`, saves `warn` or `require` in the settings file."""
+    """Shows the signature policy in force and, with `--set`, saves `release`, `warn` or `require` in the settings file."""
     from . import signature
 
     if args.set:
@@ -571,9 +573,9 @@ def build_parser() -> argparse.ArgumentParser:
     restore_p.set_defaults(func=cmd_restore_backup)
 
     signature_p = subparsers.add_parser(
-        "signature", help="Show whether an unsigned commit is installed with a warning (warn, the default) or refused (require); --set changes it.",
+        "signature", help="Show whether only a signed release is installed (release, the default), an unsigned commit is refused (require) or installed with a warning (warn); --set changes it.",
     )
-    signature_p.add_argument("--set", choices=("warn", "require"), help="Save this choice in the settings file (the environment variable EH3D_UPDATER_REQUIRE_SIGNED wins over it).")
+    signature_p.add_argument("--set", choices=("release", "warn", "require"), help="Save this choice in the settings file (the environment variable EH3D_UPDATER_REQUIRE_SIGNED wins over it).")
     signature_p.set_defaults(func=cmd_signature)
 
     evidence_p = subparsers.add_parser("evidence", help="Verify the hash chain of the evidence log, optionally exporting it as one JSON file.")

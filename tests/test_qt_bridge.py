@@ -228,13 +228,14 @@ def test_the_signature_switch_saves_the_choice_and_logs_it(bridge, tmp_path: Pat
 
     monkeypatch.setattr(settings, "SETTINGS_PATH", tmp_path / "settings.json")
     monkeypatch.delenv("EH3D_UPDATER_REQUIRE_SIGNED", raising=False)
-    assert bridge.requireSigned is False and bridge.signatureLocked is False
-    bridge.setRequireSigned(True)
-    assert bridge.requireSigned is True
-    assert bridge.activity[-1] == i18n.t("pt", "log_signature_require")
+    # the default installs only signed releases, so the switch starts on
+    assert bridge.requireSigned is True and bridge.signatureLocked is False
     bridge.setRequireSigned(False)
     assert bridge.requireSigned is False
     assert bridge.activity[-1] == i18n.t("pt", "log_signature_warn")
+    bridge.setRequireSigned(True)
+    assert bridge.requireSigned is True
+    assert bridge.activity[-1] == i18n.t("pt", "log_signature_require")
 
 
 def test_the_signature_switch_cannot_change_what_the_environment_decides(bridge, tmp_path: Path, monkeypatch):

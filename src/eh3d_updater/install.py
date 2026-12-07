@@ -39,7 +39,7 @@ from .evidence import installed_state, record_attempt
 from .messages import coded
 from .project_manifest import ManifestValidationError, ProjectManifest, parse_manifest
 from .registry import ProjectEntry, github_repo_url
-from .signature import current_policy, unsigned_reason, verify_revision
+from .signature import current_policy, release_candidate, unsigned_reason, verify_revision
 
 # P01/the durable version of this module's own in-process
 # self-heal for the narrow gap between the 2 promotion renames below (see
@@ -299,8 +299,46 @@ def _warn_if_policy_invalid(progress: ProgressCallback | None, policy) -> None: 
         _checkpoint(progress, "validation", "cp_policy_invalid", setting=policy.invalid)
 
 
+def _release_or_refusal(progress: ProgressCallback | None, repo: Path, policy):   # noqa: ANN001, ANN202 - SignaturePolicy -> tuple | str | None
+    """In the release mode, the newest release tag of `repo` and its commit when the tag is signed with the release key, or the reason it is refused; None in the
+    other modes (the tip of the branch is the candidate there)."""
+    if not policy.release_tags:
+        return None
+    found = release_candidate(repo, policy)
+    if isinstance(found, str):
+        return found
+    _checkpoint(progress, "validation", "cp_release_tag", tag=found[0], commit=found[1][:12])
+    return found
+
+
+def _fetch_candidate(path: Path, policy, *, capture: bool):   # noqa: ANN001, ANN202 - SignaturePolicy -> str | InstallResult
+    """Fetches from `origin` - the tip of its branch, and in the release mode its tags too - and gives the fetched commit (resolved once: the name FETCH_HEAD is a
+    shared file another process could rewrite between two reads), or the failure as an `InstallResult`."""
+    command = ["git", "fetch", "--quiet"]
+    if policy.release_tags:
+        command.append("--tags")
+    result = _run([*command, "origin", "HEAD"], cwd=path, capture_output=capture)
+    if result.returncode != 0:
+        return InstallResult(False, coded("fetch_failed", code=result.returncode), _command_output(result))
+    resolved = subprocess.run(["git", "rev-parse", "FETCH_HEAD"], cwd=str(path), check=False, capture_output=True, text=True)
+    sha = resolved.stdout.strip() if resolved.returncode == 0 else ""
+    if not sha:
+        return InstallResult(False, coded("unresolved", path=str(path)))
+    return sha
+
+
+def _release_version_mismatch(release, manifest) -> str | None:   # noqa: ANN001 - tuple | None, ProjectManifest
+    """The refusal when the manifest of a signed release tag does not carry the version of the tag (`v1.2.3` must hold version 1.2.3); None otherwise."""
+    if release is None:
+        return None
+    tag = release[0]
+    if tag[1:] != manifest.version:
+        return coded("release_version_mismatch", tag=tag, version=manifest.version)
+    return None
+
+
 def _warn_if_unsigned(progress: ProgressCallback | None, repo: Path, revision: str, policy) -> None:   # noqa: ANN001 - SignaturePolicy
-    """In the default (warn) mode an unsigned revision is installed, and the steps of the window and of the command line say that it is not signed."""
+    """In the warn mode an unsigned revision is installed, and the steps of the window and of the command line say that it is not signed."""
     if policy.required:
         return
     reason = unsigned_reason(repo, revision, policy)
@@ -555,6 +593,16 @@ def clone_or_pull(
             return InstallResult(False, coded("clone_failed", code=result.returncode), _command_output(result))
         policy = current_policy()
         _warn_if_policy_invalid(progress, policy)
+        release = _release_or_refusal(progress, staging_path, policy)
+        if isinstance(release, str):
+            _rmtree_best_effort(staging_path)
+            return InstallResult(False, coded("clone_refused_signature", reason=release))
+        if release is not None:
+            # the clone is put on the commit of the signed release, never left on the tip of the branch
+            moved = _run(["git", "reset", "--quiet", "--hard", release[1]], cwd=staging_path, capture_output=progress is not None)
+            if moved.returncode != 0:
+                _rmtree_best_effort(staging_path)
+                return InstallResult(False, coded("clone_refused_signature", reason=f"could not check out {release[0]}"), _command_output(moved))
         refused = verify_revision(staging_path, "HEAD", policy)
         if refused:
             _rmtree_best_effort(staging_path)
@@ -562,10 +610,14 @@ def clone_or_pull(
         _warn_if_unsigned(progress, staging_path, "HEAD", policy)
         try:
             _checkpoint(progress, "validation", "cp_validate_fetched")
-            _manifest_from_revision(staging_path, "HEAD", entry)
+            cloned = _manifest_from_revision(staging_path, "HEAD", entry)
         except ManifestValidationError as exc:
             _rmtree_best_effort(staging_path)
             return InstallResult(False, coded("clone_manifest_invalid", reason=str(exc)))
+        mismatch = _release_version_mismatch(release, cloned)
+        if mismatch:
+            _rmtree_best_effort(staging_path)
+            return InstallResult(False, coded("clone_refused_signature", reason=mismatch))
         if path.exists():
             _rmtree_best_effort(staging_path)
             return InstallResult(False, coded("path_appeared", path=str(path)))
@@ -605,24 +657,15 @@ def clone_or_pull(
     # working tree. This prevents a malformed or older remote manifest from
     # becoming an installed downgrade merely because Git can fast-forward it.
     _checkpoint(progress, "source", "cp_fetching")
-    result = _run(
-        ["git", "fetch", "--quiet", "origin", "HEAD"],
-        cwd=path,
-        capture_output=progress is not None,
-    )
-    if result.returncode != 0:
-        return InstallResult(False, coded("fetch_failed", code=result.returncode), _command_output(result))
-    # Resolve the fetched commit exactly once and use that SHA for every
-    # later step (signature, manifest, merge): the name FETCH_HEAD is a
-    # shared file another process could rewrite between two reads.
-    resolved = subprocess.run(
-        ["git", "rev-parse", "FETCH_HEAD"], cwd=str(path), check=False, capture_output=True, text=True
-    )
-    candidate_sha = resolved.stdout.strip() if resolved.returncode == 0 else ""
-    if not candidate_sha:
-        return InstallResult(False, coded("unresolved", path=str(path)))
     policy = current_policy()
     _warn_if_policy_invalid(progress, policy)
+    fetched = _fetch_candidate(path, policy, capture=progress is not None)
+    if isinstance(fetched, InstallResult):
+        return fetched
+    release = _release_or_refusal(progress, path, policy)
+    if isinstance(release, str):
+        return InstallResult(False, coded("remote_refused_signature", reason=release))
+    candidate_sha = release[1] if release is not None else fetched
     refused = verify_revision(path, candidate_sha, policy)
     if refused:
         return InstallResult(False, coded("remote_refused_signature", reason=refused))
@@ -632,6 +675,9 @@ def clone_or_pull(
         candidate = _manifest_from_revision(path, candidate_sha, entry)
     except ManifestValidationError as exc:
         return InstallResult(False, coded("remote_manifest_invalid", reason=str(exc)))
+    mismatch = _release_version_mismatch(release, candidate)
+    if mismatch:
+        return InstallResult(False, coded("remote_refused_signature", reason=mismatch))
     if _version_tuple(candidate) < _version_tuple(installed):
         return InstallResult(False, coded("anti_rollback", candidate=candidate.version, installed=installed.version))
     if _version_tuple(candidate) == _version_tuple(installed):
@@ -1303,7 +1349,10 @@ def plan_install(entry: ProjectEntry, workspace_root: Path, missing_needed: list
     for needed in missing_needed:
         lines.append(f"  - first install {needed.name}, which {entry.name} needs: clone {github_repo_url(needed)} into {workspace_root / needed.name}")
     lines.append(f"  - clone {github_repo_url(entry)} into {workspace_root / entry.name} (through a hidden staging folder, moved into place when the clone is accepted)")
-    lines.append(f"  - commit signatures: {'required, an unsigned commit is refused' if policy.required else 'not required, an unsigned commit is installed with a warning'} (see `signature`)")
+    if policy.release_tags:
+        lines.append("  - signatures: release, only the newest release tag signed with the release key is installed and anything else is refused (see `signature`)")
+    else:
+        lines.append(f"  - commit signatures: {'required, an unsigned commit is refused' if policy.required else 'not required, an unsigned commit is installed with a warning'} (see `signature`)")
     if policy.invalid:
         lines.append(f"  - WARNING: the signature setting {policy.invalid} is not recognised and is treated as require")
     lines.append("  - the manifest of the clone must be valid and name this project")
@@ -1343,21 +1392,23 @@ def preview_update(entry: ProjectEntry, workspace_root: Path) -> UpdatePreview:
         foreign = _foreign_origin(path, entry)
         if foreign is not None:
             raise InstallError(foreign)
-        fetched = _run(["git", "fetch", "--quiet", "origin", "HEAD"], cwd=path, capture_output=True)
-        if fetched.returncode != 0:
-            raise InstallError(coded("fetch_failed", code=fetched.returncode))
-        resolved = subprocess.run(["git", "rev-parse", "FETCH_HEAD"], cwd=str(path), check=False, capture_output=True, text=True)
-        sha = resolved.stdout.strip() if resolved.returncode == 0 else ""
-        if not sha:
-            raise InstallError(coded("unresolved", path=str(path)))
+        policy = current_policy()
+        fetched = _fetch_candidate(path, policy, capture=True)
+        if isinstance(fetched, InstallResult):
+            raise InstallError(fetched.message)
+        release = _release_or_refusal(None, path, policy)
+        if isinstance(release, str):
+            raise InstallError(coded("remote_refused_signature", reason=release))
+        sha = release[1] if release is not None else fetched
         try:
             candidate = _manifest_from_revision(path, sha, entry)
         except ManifestValidationError as exc:
             raise InstallError(coded("remote_manifest_invalid", reason=str(exc))) from exc
-        policy = current_policy()
-        refusal = verify_revision(path, sha, policy)
+        refusal = verify_revision(path, sha, policy) or _release_version_mismatch(release, candidate)
         if refusal:
             signature = refusal
+        elif release is not None:
+            signature = f"accepted: release {release[0]} is signed with the release key"
         elif policy.required:
             signature = "accepted"
         else:
