@@ -164,6 +164,29 @@ def test_an_update_goes_to_the_newest_signed_release_and_refuses_a_newer_unsigne
     assert git("rev-parse", "HEAD", cwd=remote.checkout) == released
 
 
+@needs_ssh_keygen
+def test_a_checkout_newer_than_the_newest_signed_release_is_kept_until_the_next_one(tmp_path: Path, monkeypatch, release_mode):
+    key, allowed = _key(tmp_path, "release")
+    remote = make_remote(tmp_path, clone=False)
+    _tag(remote.seed, "v1.0.0", key)
+    # installed from the branch before the releases were signed: a commit after the tag
+    tip = remote.push("1.1.0", "installed from the branch", {"docs/tip.txt": "tip\n"})
+    git("clone", str(remote.bare), str(remote.checkout), cwd=tmp_path)
+    _use_signers(allowed)
+    monkeypatch.setattr(install, "github_repo_url", lambda _entry: str(remote.bare))
+    # the release would be a step back: nothing changes, it is not an error and the message names the release it waits after
+    result = clone_or_pull(entry(), remote.workspace, verify_build=False)
+    assert result.ok, result.message
+    assert "ahead_of_release" in repr(result.message) or "v1.0.0" in str(result.message)
+    assert git("rev-parse", "HEAD", cwd=remote.checkout) == tip
+    # the next signed release, after the installed commit, is installed as usual
+    released = remote.push("1.2.0", "next release", {"docs/next.txt": "next\n"})
+    _tag(remote.seed, "v1.2.0", key)
+    result = clone_or_pull(entry(), remote.workspace, verify_build=False)
+    assert result.ok, result.message
+    assert git("rev-parse", "HEAD", cwd=remote.checkout) == released
+
+
 def test_the_warn_mode_still_installs_the_tip_of_the_branch(tmp_path: Path, monkeypatch):
     # the fixture of every test sets EH3D_UPDATER_REQUIRE_SIGNED=0: the warn mode
     remote = make_remote(tmp_path, clone=False)

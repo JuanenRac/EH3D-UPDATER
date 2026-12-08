@@ -310,7 +310,10 @@ default) installs only the newest release tag (`vX.Y.Z`) of the project, and onl
 when it is an annotated tag signed with the release key of the project (built in;
 `release_signers_file` names another allowed-signers file); a repository without
 such a tag is refused, and the version of the manifest must be the one of the
-tag. `warn` installs the tip of the branch and the steps say when its commit is
+tag. A checkout installed from the branch that is newer than the newest signed
+release (installed before the releases were signed) is kept as it is: the update
+says so, changes nothing, is not an error and installs the next signed release
+that comes after it. `warn` installs the tip of the branch and the steps say when its commit is
 not signed; `require` refuses an unsigned or untrusted commit before anything is
 built and installs nothing. `--set` saves the choice as `signature_policy` in
 the settings file and clears the older `require_signed_commits` flag, so

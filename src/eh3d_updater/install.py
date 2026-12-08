@@ -337,6 +337,21 @@ def _release_version_mismatch(release, manifest) -> str | None:   # noqa: ANN001
     return None
 
 
+def _ahead_of_release(path: Path, release):   # noqa: ANN001 - tuple | None
+    """The notice when the installed checkout is a commit of the branch newer than the newest signed release (installed from main before the releases were
+    signed): the release would be a step back, so nothing is changed and the person is told that the next signed release will be installed. None otherwise."""
+    if release is None:
+        return None
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(path), check=False, capture_output=True, text=True, timeout=30)
+    installed = head.stdout.strip() if head.returncode == 0 else ""
+    if not installed or installed == release[1]:
+        return None
+    ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", release[1], installed], cwd=str(path), check=False, capture_output=True, text=True, timeout=30)
+    if ancestor.returncode != 0:
+        return None
+    return coded("ahead_of_release", tag=release[0], installed=installed[:12])
+
+
 def _warn_if_unsigned(progress: ProgressCallback | None, repo: Path, revision: str, policy) -> None:   # noqa: ANN001 - SignaturePolicy
     """In the warn mode an unsigned revision is installed, and the steps of the window and of the command line say that it is not signed."""
     if policy.required:
@@ -678,6 +693,11 @@ def clone_or_pull(
     mismatch = _release_version_mismatch(release, candidate)
     if mismatch:
         return InstallResult(False, coded("remote_refused_signature", reason=mismatch))
+    # installed from the branch, newer than the newest signed release: kept as it is until the next signed release (never a step back, never an error)
+    ahead = _ahead_of_release(path, release)
+    if ahead is not None:
+        _checkpoint(progress, "validation", "cp_ahead_of_release", tag=release[0])
+        return InstallResult(True, ahead)
     if _version_tuple(candidate) < _version_tuple(installed):
         return InstallResult(False, coded("anti_rollback", candidate=candidate.version, installed=installed.version))
     if _version_tuple(candidate) == _version_tuple(installed):
