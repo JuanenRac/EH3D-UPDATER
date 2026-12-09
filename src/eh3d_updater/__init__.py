@@ -1,3 +1,8 @@
+# =============================================================================
+# EH3D-UPDATER - src/eh3d_updater/__init__.py
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+# GPL-3.0-or-later - see LICENSE
+# =============================================================================
 """EH3D-UPDATER - detects, installs, and manually updates every one of
 the EH3D ecosystem's own repositories on the machine it runs on (a developer
 PC with the same sibling-directory checkout layout - no CM5 or server).

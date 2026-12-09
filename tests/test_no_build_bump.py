@@ -1,3 +1,8 @@
+# =============================================================================
+# EH3D-UPDATER - tests/test_no_build_bump.py
+# Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
+# GPL-3.0-or-later - see LICENSE
+# =============================================================================
 """Building never changes a version: bump.py is the one explicit way to raise it."""
 import unittest
 from pathlib import Path
