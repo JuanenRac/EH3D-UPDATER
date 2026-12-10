@@ -212,6 +212,35 @@ def test_restore_swaps_in_the_backup_and_keeps_what_was_there(tmp_path: Path):
     assert again.ok and (tmp_path / NAME / "marker.txt").read_text(encoding="utf-8") == "current"
 
 
+def test_the_packaged_releases_in_dist_go_with_every_update(tmp_path: Path, monkeypatch):
+    remote = make_remote(tmp_path)
+    monkeypatch.setattr(install, "github_repo_url", lambda _entry: str(remote.bare))
+    settings.save_settings(backups_to_keep=1)
+    release = remote.checkout / "dist" / "release-1.0.0"
+    release.mkdir(parents=True)
+    (release / "program.bin").write_text("the only copy", encoding="utf-8")
+    # more updates than backups are kept, so the checkout the release was made in is removed
+    for number in range(2, 5):
+        remote.push(f"1.{number}.0", f"v{number}")
+        (result,) = install_or_update(entry(), remote.workspace)
+        assert result.ok, result.message
+        assert (release / "program.bin").read_text(encoding="utf-8") == "the only copy"
+
+
+def test_restoring_an_older_installation_keeps_the_releases_made_since(tmp_path: Path):
+    current = tmp_path / NAME
+    (current / "dist" / "release-2.0.0").mkdir(parents=True)
+    (current / "dist" / "release-2.0.0" / "program.bin").write_text("new", encoding="utf-8")
+    (current / "eh3d.project.json").write_text(manifest_text("2.0.0"), encoding="utf-8")
+    older = _backup(tmp_path, "00000001", 10, version="1.0.0")
+    (older / "dist" / "release-1.0.0").mkdir(parents=True)
+    (older / "dist" / "release-1.0.0" / "program.bin").write_text("old", encoding="utf-8")
+    result = restore_backup(NAME, tmp_path)
+    assert result.ok, result.message
+    assert (current / "dist" / "release-1.0.0" / "program.bin").read_text(encoding="utf-8") == "old"
+    assert (current / "dist" / "release-2.0.0" / "program.bin").read_text(encoding="utf-8") == "new"
+
+
 def test_restore_picks_the_newest_or_the_named_backup(tmp_path: Path):
     _backup(tmp_path, "00000001", 300, version="1.0.0")
     newest = _backup(tmp_path, "00000002", 10, version="1.5.0")

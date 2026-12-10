@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **An update no longer loses the packaged releases of a project (fix):** the `dist` folder of a checkout, where its releases are kept, was not carried into the new installation, so it stayed only in the backup, which is removed when newer ones exist. It is now copied after the build of the candidate, and restoring an older installation takes with it the releases made since; 2 new tests.
 - **Every code file carries the header of authorship with the mail of the author:** the name of the repository and the path of the file, the author with his mail and the licence; `tools/headers.py` writes it (`--write`) and `tools/ci_validate.py` fails on a code file without it.
 - **The validation of the repository refuses the address of a real machine of the workshop:** `tools/ci_validate.py` (the shared copy) fails when a tracked file holds it and asks for an address of the documentation range (192.0.2.0/24).
 - **A checkout newer than the newest signed release is kept until the next one:** with the default `release` policy, a project installed from the branch before the releases were signed, on a commit after the newest signed tag, is no longer refused by the protection against going back: the update says that it waits for the next signed release, changes nothing and is not an error, and installs the next signed release that comes after it. Messages in the eight languages; 1 new test.

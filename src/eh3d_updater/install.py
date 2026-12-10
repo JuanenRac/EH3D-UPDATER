@@ -28,7 +28,7 @@ import subprocess
 import os
 import time
 from contextlib import contextmanager
-from shutil import copy2, copytree, rmtree
+from shutil import Error as ShutilError, copy2, copytree, rmtree
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterator, Mapping
@@ -478,6 +478,18 @@ def _copy_without_replacing(source: str, destination: str) -> None:
         copy2(source, destination, follow_symlinks=False)
 
 
+def _carry_over_releases(old_path: Path, new_path: Path) -> None:
+    """Copies the `dist` folder of a checkout, where its packaged releases are
+    kept, into the checkout that takes its place. A build can be made again; a
+    published release cannot, and the old checkout ends up as a backup that is
+    removed when newer ones exist. A file the new checkout already has is left
+    as it is. Done after the candidate was built, so that a build which empties
+    `dist` cannot take the releases with it."""
+    source = old_path / "dist"
+    if source.is_dir() and not source.is_symlink():
+        copytree(source, new_path / "dist", dirs_exist_ok=True, symlinks=True, copy_function=_copy_without_replacing)
+
+
 def _carry_over_local_data(old_path: Path, staging_path: Path, *, progress: ProgressCallback | None = None) -> None:
     """Copies every real untracked/ignored file or directory from
     `old_path` into `staging_path` before the candidate is built or
@@ -798,6 +810,12 @@ def clone_or_pull(
         _rmtree_best_effort(staging_path)
         return InstallResult(False, coded("candidate_build_failed", path=str(path), detail=build_result.message), build_result.output)
     restore_tracked_changes(staging_path, progress=progress)
+    try:
+        _carry_over_releases(path, staging_path)
+    except (OSError, ShutilError) as exc:
+        # without its releases the new checkout is not put in place: nothing was changed
+        _rmtree_best_effort(staging_path)
+        return InstallResult(False, coded("set_aside_failed", path=str(path), error=str(exc)), build_result.output)
 
     # The one real promotion step: swap the previous installation aside
     # (kept, never deleted - see this function's own docstring) and move
@@ -1327,6 +1345,10 @@ def _restore_backup_locked(name: str, workspace_root: Path, backup: str | None) 
     before = installed_state(path)
     set_aside: Path | None = None
     if path.exists():
+        try:
+            _carry_over_releases(path, chosen)
+        except (OSError, ShutilError) as exc:
+            return InstallResult(False, f"the releases in {path / 'dist'} could not be copied to {chosen.name} ({exc}); {path} was left as it was")
         set_aside = workspace_root / f"{name}.backup-{uuid4().hex[:8]}"
         try:
             path.rename(set_aside)
