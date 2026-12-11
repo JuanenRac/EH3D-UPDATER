@@ -32,7 +32,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
 from shiboken6 import getCppPointer, wrapInstance
 
-from . import __version__, i18n, profiles, settings, shot
+from . import __version__, i18n, packages, profiles, settings, shot
 from .commits import NEW_COMMITS, commit_states
 from .detect import LocalStatus, discover_workspace
 from .github_client import RemoteStatus, discover_remote_projects, fetch_all
@@ -41,6 +41,7 @@ from .logs import prune_logs
 from .messages import localize
 from .registry import GITHUB_OWNER
 from .signature import current_policy, mode_locked_by_environment, save_policy_mode
+from .version_parse import Version
 
 
 DEPLOY_ORDER = ("all", "cm5", "user-pc", "mobile", "wearable", "dev-server")
@@ -137,6 +138,8 @@ class UpdaterBridge(QObject):
         `workspace_label` (what the window shows as the workspace) stand in for what the person had chosen."""
         super().__init__()
         self._ephemeral = ephemeral
+        #: The folder of signed releases is the source (the default); the window of the picture mode keeps the plain one.
+        self._packages = not ephemeral and packages.update_source() == packages.SOURCE_PACKAGES
         self._workspace_root = workspace_root
         self._workspace_label = workspace_label
         self._logFilePath = str(log_file_path) if log_file_path else ""
@@ -298,6 +301,9 @@ class UpdaterBridge(QObject):
         selected = self._selected_status()
         if selected is None or not selected.installed:
             return False
+        if self._packages:
+            current = packages.installed(self._workspace_root, selected.entry.name)
+            return bool(current and current.previous)
         return bool(list_backups(self._workspace_root, selected.entry.name).get(selected.entry.name))
 
     @Property(bool, notify=summaryChanged)
@@ -367,6 +373,8 @@ class UpdaterBridge(QObject):
 
     def _t(self, key: str, **kwargs: object) -> str:
         """Python-side translation helper; QML calls the no-keyword Slot."""
+        if self._packages and f"pkg_ui_{key}" in i18n.TRANSLATIONS["en"]:
+            key = f"pkg_ui_{key}"
         return i18n.t(self._lang, key, **kwargs)
 
     @Slot(str)
@@ -383,16 +391,18 @@ class UpdaterBridge(QObject):
     @Property(bool, notify=signatureChanged)
     def requireSigned(self) -> bool:
         """The switch of the window: on when something must verify before it is installed (`release`, the default, or `require`), off for `warn`."""
+        if self._packages:
+            return True  # a release of a folder is always verified; there is nothing to switch off
         return False if self._ephemeral else current_policy().required
 
     @Property(bool, notify=signatureChanged)
     def signatureLocked(self) -> bool:
         """True when the environment variable decides the mode, so the switch is shown but cannot change it."""
-        return mode_locked_by_environment()
+        return self._packages or mode_locked_by_environment()
 
     @Slot(bool)
     def setRequireSigned(self, required: bool) -> None:
-        if self._ephemeral or mode_locked_by_environment():
+        if self._ephemeral or self.signatureLocked:
             self.signatureChanged.emit()
             return
         # on is the safe default (only signed releases); off installs the tip of the branch with a warning
@@ -427,15 +437,53 @@ class UpdaterBridge(QObject):
         self._workspace_root = Path(path)
         # Real user request: remember this choice - previously reset to
         # main.py's own default_workspace_root() on every single launch.
-        settings.save_workspace_root(self._workspace_root)
+        if self._packages:
+            settings.save_settings(packages_install_dir=str(self._workspace_root))
+        else:
+            settings.save_workspace_root(self._workspace_root)
         self._append_activity(self.text("log_workspace_changed").format(path=self._workspace_root))
         self.summaryChanged.emit()
         self.refresh(False)
 
     @Slot()
     def openSelectedGithub(self) -> None:
-        if self._selected:
-            webbrowser.open(f"https://github.com/{GITHUB_OWNER}/{self._selected}")
+        if not self._selected:
+            return
+        if self._packages:
+            root = packages.packages_root()
+            releases = packages.releases_of(root, self._selected) if root is not None else []
+            if releases:
+                webbrowser.open(releases[0].folder.resolve().as_uri())
+            return
+        webbrowser.open(f"https://github.com/{GITHUB_OWNER}/{self._selected}")
+
+    def _package_rows(self, read_releases: bool) -> tuple[list[LocalStatus], dict[str, RemoteStatus], tuple[str, ...]]:
+        """The rows of the window from the install folder and, with `read_releases`, from the folder of releases."""
+        root = packages.packages_root()
+        available: dict = {}
+        errors: tuple[str, ...] = ()
+        if read_releases:
+            try:
+                available = packages.scan_releases(root)
+            except InstallError as exc:
+                errors = (localize(self._lang, exc.args[0] if exc.args else exc),)
+        rows: list[LocalStatus] = []
+        remotes: dict[str, RemoteStatus] = {}
+        for name in sorted(set(available) | set(packages.installed_names(self._workspace_root))):
+            if not self._allowed(name):
+                continue
+            entry = packages.entry_for(root, name)
+            current = packages.installed(self._workspace_root, name)
+            rows.append(LocalStatus(
+                entry=entry,
+                path=self._workspace_root / name,
+                installed=current is not None,
+                version=Version.from_string(current.version) if current else None,
+            ))
+            if read_releases:
+                newest = available.get(name)
+                remotes[name] = RemoteStatus(entry=entry, version=Version.from_string(newest[0].version) if newest else None)
+        return rows, remotes, errors
 
     # -- Actual updater operations --------------------------------------
     @Slot(bool)
@@ -444,8 +492,11 @@ class UpdaterBridge(QObject):
             return
         self._set_busy(True, self.text("status_scanning"))
         self._append_activity(self.text("log_local_scan"))
-        local_discovery = discover_workspace(self._workspace_root)
-        self._locals = [item for item in local_discovery.projects if self._allowed(item.entry.name)]
+        if self._packages:
+            self._locals = self._package_rows(False)[0]
+        else:
+            local_discovery = discover_workspace(self._workspace_root)
+            self._locals = [item for item in local_discovery.projects if self._allowed(item.entry.name)]
         self._remotes = {}
         self._commits = {}
         self.projectsChanged.emit()
@@ -461,6 +512,9 @@ class UpdaterBridge(QObject):
         self._append_activity(self.text("log_github_check"))
 
         def collect() -> None:
+            if self._packages:
+                self._remoteResult.emit(*self._package_rows(True))
+                return
             try:
                 discovery = discover_remote_projects()
                 remotes = {status.entry.name: status for status in discovery.projects}
@@ -517,12 +571,15 @@ class UpdaterBridge(QObject):
             def report(phase: str, detail: object) -> None:
                 self._operationCheckpoint.emit(phase, detail, "")
 
-            self._actionResult.emit(
-                selected.entry.name,
-                install_with_dependencies(selected.entry, self._workspace_root, self._known_entries(), build=not skip_build, progress=report),
-            )
+            self._actionResult.emit(selected.entry.name, self._run_action(selected.entry, self._known_entries(), skip_build, report))
 
         threading.Thread(target=worker, daemon=True, name="eh3d-updater-action").start()
+
+    def _run_action(self, entry, known: dict, skip_build: bool, report) -> list:   # noqa: ANN001 - ProjectEntry, ProgressCallback
+        """One install or update, from the source in force. A release comes built, so there is no build step to skip."""
+        if self._packages:
+            return [packages.install(entry.name, packages.packages_root(), self._workspace_root, progress=report)]
+        return install_with_dependencies(entry, self._workspace_root, known, build=not skip_build, progress=report)
 
     def _known_entries(self) -> dict:
         """Every project the window knows (local scan and GitHub listing), by name: what `depends_on` is resolved against."""
@@ -534,6 +591,14 @@ class UpdaterBridge(QObject):
         """What updating the project would bring, as activity lines in the window's language.
         Fetches the candidate commit and changes nothing in the checkout."""
         name = selected.entry.name
+        if self._packages:
+            try:
+                release = packages.find_release(packages.packages_root(), name)
+                files = packages.check_release(release)
+            except (InstallError, OSError) as exc:
+                reason = localize(self._lang, exc.args[0] if exc.args else exc)
+                return [self._t("log_preview_failed", name=name, reason=reason)]
+            return [self._t("pkg_preview_result", name=name, version=release.version, count=len(files), installed=str(selected.version))]
         try:
             preview = preview_update(selected.entry, self._workspace_root)
         except InstallError as exc:
@@ -577,6 +642,9 @@ class UpdaterBridge(QObject):
     def restore_result(self, selected: LocalStatus) -> list[str]:
         """Puts the newest kept previous installation back; the lines to show."""
         name = selected.entry.name
+        if self._packages:
+            result = packages.restore(name, self._workspace_root)
+            return [self._t("log_restore_finished", name=name, message=localize(self._lang, result.message))]
         if not list_backups(self._workspace_root, name).get(name):
             return [self._t("msg_no_backup", name=name)]
         result = restore_backup(name, self._workspace_root)
@@ -664,17 +732,9 @@ class UpdaterBridge(QObject):
                 def report(phase: str, detail: object, *, position: int = index, total: int = len(targets), name: str = selected.entry.name) -> None:
                     self._operationCheckpoint.emit(phase, detail, f"[{position}/{total}] {name}: ")
 
-                if action == "install" and (self._workspace_root / selected.entry.name).is_dir():
+                if action == "install" and not self._packages and (self._workspace_root / selected.entry.name).is_dir():
                     continue  # a project installed earlier in this batch as the dependency of another one
-                outcome.extend(
-                    install_with_dependencies(
-                        selected.entry,
-                        self._workspace_root,
-                        known,
-                        build=not skip_build,
-                        progress=report,
-                    )
-                )
+                outcome.extend(self._run_action(selected.entry, known, skip_build, report))
             self._actionResult.emit(self._t("batch_result_name", total=len(targets)), outcome)
 
         threading.Thread(target=worker, daemon=True, name="eh3d-updater-batch").start()

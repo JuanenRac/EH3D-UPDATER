@@ -24,6 +24,7 @@ from __future__ import annotations
 import locale
 
 from . import settings
+from .i18n_packages import PACKAGES_COPY
 
 #: (code, native display name with flag) - same order shown in the
 #: language combobox, same codes the dashboard and every README already
@@ -1701,6 +1702,9 @@ _SIGNATURE_COPY: dict[str, dict[str, str]] = {
 
 for _language, _signature_copy in _SIGNATURE_COPY.items():
     TRANSLATIONS[_language].update(_signature_copy)
+
+for _language, _packages_copy in PACKAGES_COPY.items():
+    TRANSLATIONS[_language].update(_packages_copy)
 
 
 def t(lang: str, key: str, **kwargs: object) -> str:

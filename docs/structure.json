@@ -78,6 +78,19 @@
           "tree_name": "install.py commits.py"
         },
         {
+          "name": "packages.py  packages_cli.py",
+          "desc": {
+            "en": "install and update from a folder of signed releases",
+            "es": "instalar y actualizar desde una carpeta de releases firmadas",
+            "de": "aus einem Ordner signierter Releases installieren und aktualisieren",
+            "fr": "installer et mettre à jour depuis un dossier de releases signées",
+            "it": "installare e aggiornare da una cartella di release firmate",
+            "ja": "署名済みリリースのフォルダーから導入・更新",
+            "zh": "从已签名发布版本的文件夹安装和更新",
+            "pt": "instalar e atualizar a partir de uma pasta de versões assinadas"
+          }
+        },
+        {
           "desc": {
             "en": "the evidence log and the signed-commit policy",
             "es": "el registro de evidencias y la política de firmas",

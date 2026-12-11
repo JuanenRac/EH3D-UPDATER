@@ -58,6 +58,28 @@ actually touch.
 
 ## Commands
 
+### Where updates come from: `source`
+
+By default the updater installs the **signed releases of a folder**, with no GitHub. `status`, `check`, `install`, `update` and
+`restore-backup` then work on that folder and on the install folder (`--workspace` names another install folder).
+
+```
+eh3d-updater --cli source                                  # shows the choice in force and the folders
+eh3d-updater --cli source --packages-root DIR              # the folder of releases
+eh3d-updater --cli source --install-dir DIR                # where they are installed (default ~/EH3D-Apps)
+eh3d-updater --cli source --set github                     # back to the git checkouts (or --set packages)
+eh3d-updater --cli update PROJECT --version X.Y.Z          # that release and not the newest
+eh3d-updater --cli update PROJECT --version X.Y.Z --allow-downgrade   # needed to go back to an older one
+eh3d-updater --cli update PROJECT --preview                # copies and checks the release, changes nothing
+eh3d-updater --cli restore-backup PROJECT [--list]         # the version that was in use before
+```
+
+A folder of releases holds `<folder>/<repository>/dist/release-X.Y.Z` or `<folder>/<repository>/release-X.Y.Z`. A release is installed only
+with its signed record (`eh3d-release.json` and `eh3d-release.json.sig`); every file is checked against it, and every package and firmware
+image against its own `.sig`. The exit codes are those of the other commands (0, 1, and 10 from `check`).
+
+The sections below describe the commands with the source `github`.
+
 ### `status [--workspace PATH] [--offline] [--notes] [--json] [--profile NAME]`
 
 ```

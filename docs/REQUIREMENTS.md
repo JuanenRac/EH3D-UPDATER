@@ -2,7 +2,7 @@
 
 This register is the single source of the state of each capability: `STATUS.md` and the README files cite it and never state a state that it does not. A state is one of `planned`, `prototype`, `implemented` and `validated`. `validated` means that a person has run the capability on a real machine and the evidence of the manifest says `bench` or `field`; nothing here is validated, because it has never installed or updated a project from the real GitHub: everything is tried with a fake GitHub and local repositories.
 
-The register has 38 requirements: 34 implemented, 0 prototype, 4 planned and 0 validated. By progress: 34 done, 0 partial, 0 pending and 4 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
+The register has 44 requirements: 39 implemented, 0 prototype, 5 planned and 0 validated. By progress: 39 done, 0 partial, 0 pending and 5 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
 
 ## How to read the register
 
@@ -82,3 +82,14 @@ The check is `tests/test_requirements.py`: it reads this table, finds each test 
 | EUPD-036 | The hand-over from ELECTRO-HOBBY-3D-UPDATER is run on a real checkout. | planned | blocked | none | `planned:handover::the_handover_runs_on_a_real_checkout` | Needs a real checkout and the other updater installed. |
 | EUPD-037 | A real signing key is used to install a signed revision under the required policy. | planned | blocked | none | `planned:real_signature::a_signed_revision_is_installed_under_the_required_policy` | Needs a signed commit and an allowed-signers file. |
 | EUPD-038 | The window is looked at on a screen on each system and matches its reference picture. | planned | blocked | none | `planned:window_screen::the_window_matches_the_reference_picture` | Needs a person at a screen on each system. |
+
+## Folder of releases (no GitHub)
+
+| ID | Requirement | State | Progress | Evidence | Test | Limits |
+|---|---|---|---|---|---|---|
+| EUPD-039 | A release of a folder is installed only after the signature of its record and the size, SHA-256 and signature of its files verify; a failure keeps the installed version. | implemented | done | simulator | `test_packages::test_a_damaged_release_installs_nothing_and_keeps_the_installed_one` | Releases made by the test and signed with a key of its own. |
+| EUPD-040 | A release older than the installed one is installed only when its version and the permission are both given. | implemented | done | simulator | `test_packages::test_nothing_goes_down_unless_a_version_and_the_permission_are_both_given` | - |
+| EUPD-041 | A package that would write outside its folder installs nothing. | implemented | done | host-test | `test_packages::test_a_package_that_would_write_outside_its_folder_is_refused` | - |
+| EUPD-042 | An update keeps the earlier version, and it can be put back in use. | implemented | done | simulator | `test_packages::test_an_update_keeps_the_earlier_version_and_it_can_be_restored` | - |
+| EUPD-043 | With a folder of releases as the source, nothing asks GitHub. | implemented | done | simulator | `test_packages::test_the_command_line_asks_github_nothing_when_the_source_is_a_folder` | - |
+| EUPD-044 | A release of the suite, signed with the real release key, is installed from its folder on a real computer and the program starts. | planned | blocked | none | `planned:real_releases::a_release_of_the_suite_is_installed_and_starts` | Needs a person who installs it and runs the program. |

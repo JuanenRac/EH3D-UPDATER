@@ -18,7 +18,7 @@
 
 ---
 
-**诚实性核对 - 今天真正能运行的内容：** 一个命令行和一个 Qt Quick 窗口，通过 `eh3d.project.json` 清单找到 EH3D 仓库，把每个本地检出与 GitHub 比较，并在确认后一次安装或更新一个。更新先在暂存克隆中克隆、不强制合并、构建并检查，之前的安装作为备份保留。它是家族其他生态系统的更新器换上 EH3D 名称的版本，有 711 个测试在计算机上用假的 GitHub 和本地仓库运行。它尚未用于真实工作，也从未从真正的 GitHub 安装或更新过项目。
+**诚实性核对 - 今天真正能运行的内容：** 一个命令行和一个 Qt Quick 窗口，通过 `eh3d.project.json` 清单找到 EH3D 仓库，把每个本地检出与 GitHub 比较，并在确认后一次安装或更新一个。更新先在暂存克隆中克隆、不强制合并、构建并检查，之前的安装作为备份保留。它是家族其他生态系统的更新器换上 EH3D 名称的版本，有 808 个测试在计算机上用假的 GitHub 和本地仓库运行。它尚未用于真实工作，也从未从真正的 GitHub 安装或更新过项目。
 
 ---
 
@@ -30,7 +30,7 @@
 |---|---|
 | 版本 | `0.1.2` |
 | 成熟度 | 可用 |
-| 测试 | 711 |
+| 测试 | 808 |
 | 技术栈 | Python 3.10+ / PySide6 / Qt Quick |
 | 真实硬件 | 不适用：它运行在使用者的电脑上 |
 
@@ -45,7 +45,7 @@
 | 领域 | 状态 | 在这里的含义 |
 |---|---|---|
 | 软件 | 🟡 | 命令行和 Qt Quick 窗口通过清单找到 EH3D 仓库，与 GitHub 比较，并用暂存克隆和之前安装的备份一次安装或更新一个。 |
-| 测试 | 🟡 | 711 个测试通过（`pytest`），使用假的 GitHub 和本地仓库（不联网）；当缺少它所需的相邻检出时，另有十一个测试被跳过。一个固定种子的测试活动会在选定的步骤以两种方式让更新中的某条命令失败，并检查安装绝不会停在更新一半的状态，且下一次运行能完成更新。 |
+| 测试 | 🟡 | 808 个测试通过（`pytest`），使用假的 GitHub 和本地仓库（不联网）；当缺少所需的相邻检出时，其中一部分测试会被跳过。一个固定种子的测试活动会在选定的步骤以两种方式让更新中的某条命令失败，并检查安装绝不会停在更新一半的状态，且下一次运行能完成更新。 |
 | 发现 | 🟡 | 公开仓库只是候选：根目录的 `eh3d.project.json` 通过校验并声明 `EH3D` 的项目才会加入生态系统；已针对假的列表测试，未针对真实 GitHub 运行。 |
 | 真实使用 | 🟠 | 尚未用于真实工作，也从未从真正的 GitHub 安装或更新过项目；目前可安装的 EH3D 仓库只有少数几个。 |
 | 界面 | 🟡 | 窗口支持八种语言，其 Python 桥接有测试覆盖；命令行只需要标准库。 |
@@ -65,6 +65,34 @@
 * **八种语言的窗口和只需标准库的命令行**（`--cli`），因此在没有屏幕的机器上也能工作。
 * **先装同级仓库：** 架构 1.1 的清单可以在 `depends_on` 中列出其 `Cargo.toml` 按路径引用的仓库；`install` 会按依赖顺序先安装缺少的那些，缺失的同级仓库或循环依赖会成为错误，并在克隆项目本身之前停下。
 * **面向开发电脑，通过 git：** 此工具在开发套件的人的电脑上用 git 克隆和更新仓库；车间的 CM5 不用它更新，而是**通过发布版本**（EH3D-SERVER 的 `deploy/eh3d-update.py` 把 GitHub 的发布版本下载到 `/opt`）。
+
+### 📦 无需 GitHub：发布文件夹（默认）
+
+更新器从一个文件夹安装已签名的发布版本，无需 GitHub，也无需网络。该文件夹包含各仓库及其发布版本（`<文件夹>/<仓库>/dist/release-X.Y.Z`），或者只复制发布版本，例如放在网络共享上（`<文件夹>/<仓库>/release-X.Y.Z`）。本页其余部分关于 GitHub、git 克隆和构建的内容，适用于来源设为 `github` 的情况。
+
+* **先检查一切：** 在一份私有副本上检查发布清单（`eh3d-release.json`）的签名、清单所写的仓库和版本、每个文件的大小和 SHA-256，以及每个软件包的签名。任何一项不通过就什么都不安装，也不会改用更旧的版本。
+* **未经要求绝不降级：** 安装旧版本需要 `--version` 和 `--allow-downgrade`。
+* **保留先前版本：** 每个版本有自己的文件夹，`restore-backup` 可以退回。绝不覆盖安装到源代码仓库。
+* **未经实际使用：** 仅用测试自己制作和签名的发布版本测试过；发布版本已经构建好，因此不运行构建检查。
+
+```bash
+eh3d-updater --cli source --packages-root <folder of releases>
+eh3d-updater --cli status
+eh3d-updater --cli install EH3D-PHOENIX-PCB
+eh3d-updater --cli update EH3D-PHOENIX-PCB --preview
+eh3d-updater --cli update EH3D-PHOENIX-PCB
+eh3d-updater --cli update EH3D-PHOENIX-PCB --version 0.2.2 --allow-downgrade
+eh3d-updater --cli restore-backup EH3D-PHOENIX-PCB
+eh3d-updater --cli source --set github
+```
+
+| 设置项 | 默认值 | 作用 |
+|---|---|---|
+| `update_source` / `EH3D_UPDATER_UPDATE_SOURCE` | `packages` | `packages`（发布文件夹）或 `github`（git 克隆）；未设置但设置了 `source_base_url` 时为 `github` |
+| `packages_root` / `EH3D_UPDATER_PACKAGES_ROOT` | 包含本仓库的文件夹 | 发布文件夹 |
+| `packages_install_dir` / `EH3D_UPDATER_PACKAGES_DIR` | `~/EH3D-Apps` | 发布版本的安装位置 |
+| `packages_arch` / `EH3D_UPDATER_PACKAGES_ARCH` | 本机系统 | 要选取的软件包（例如 `linux-aarch64`） |
+| `packages_max_unpacked_mb` | 4096 | 单个发布版本解压后的最大大小（MB） |
 
 ## 🧩 在 EH3D 中的角色
 
@@ -157,7 +185,7 @@ EH3D-UPDATER 是获取套件并保持最新的途径。位于四个生态系统�
 
 ## 🧪 测试
 
-测试共 711 个通过（`pytest tests`），另有 11 个在所需的相邻检出不在本仓库旁边时被跳过。它们使用假的 GitHub 和本地仓库、不联网运行，覆盖清单约定、发现、版本和提交比较、带暂存克隆的安装与更新及各种拒绝情形（本地修改、分叉的分支、较低的版本、无效清单、构建失败）、备份与恢复、证据链、签名策略、设置与配置、消息和窗口的八种语言，以及窗口的 Python 桥接（离屏）。还有一个测试检查每个 README 的文件树是否列出了每一项受版本控制的第一层条目。CI 在 Linux 和 Windows 上运行它们，另外运行 `python tools/ci_validate.py` 和对每个 Python 文件的语法检查。CI 还会在不带窗口的情况下，用软件包承诺支持的最旧和最新的 Python 3.10 和 3.13 运行它们；失败的命令会给出完整日志文件的位置。
+测试共 808 个通过（`pytest tests`），另有 11 个在所需的相邻检出不在本仓库旁边时被跳过。它们使用假的 GitHub 和本地仓库、不联网运行，覆盖清单约定、发现、版本和提交比较、带暂存克隆的安装与更新及各种拒绝情形（本地修改、分叉的分支、较低的版本、无效清单、构建失败）、备份与恢复、证据链、签名策略、设置与配置、消息和窗口的八种语言，以及窗口的 Python 桥接（离屏）。还有一个测试检查每个 README 的文件树是否列出了每一项受版本控制的第一层条目。CI 在 Linux 和 Windows 上运行它们，另外运行 `python tools/ci_validate.py` 和对每个 Python 文件的语法检查。CI 还会在不带窗口的情况下，用软件包承诺支持的最旧和最新的 Python 3.10 和 3.13 运行它们；失败的命令会给出完整日志文件的位置。
 
 ## 🏗️ 构建与发布
 
@@ -179,6 +207,7 @@ EH3D-UPDATER/
 │   ├── github_client.py detect.py               GitHub 上的版本和本地检出
 │   ├── project_manifest.py registry.py          清单约定及其运行时形式
 │   ├── install.py commits.py                    安装、更新、备份、提交比较
+│   ├── packages.py  packages_cli.py             从已签名发布版本的文件夹安装和更新
 │   ├── evidence.py signature.py                 证据日志和签名策略
 │   ├── qt_gui.py qml/                           Qt Quick 窗口及其 QML
 │   ├── shot.py                                  窗口的截图模式（--shot）：其参数

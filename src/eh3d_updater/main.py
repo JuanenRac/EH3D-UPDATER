@@ -34,7 +34,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import __version__, commits, common_gate, logs, profiles, settings
+from . import __version__, commits, common_gate, logs, packages, packages_cli, profiles, settings
 from .dependencies import DependencyError, install_order
 from .detect import LocalStatus, discover_workspace
 from .evidence import export_evidence, verify_chain
@@ -80,7 +80,14 @@ def resolve_workspace_root() -> Path:
     script's own behavior never depends on a GUI preference saved on the
     same machine.
     """
+    if packages.update_source() == packages.SOURCE_PACKAGES:
+        # the folder the releases are installed in, never the folder of the source checkouts
+        return packages.install_dir()
     return settings.get_saved_workspace_root() or default_workspace_root()
+
+
+def _from_packages() -> bool:
+    return packages.update_source() == packages.SOURCE_PACKAGES
 
 
 #: Exit code of `check` when something can be updated (0: nothing to do).
@@ -145,6 +152,8 @@ def _common_notices(locals_: list[LocalStatus]) -> list[common_gate.CommonNotice
 
 
 def cmd_status(args: argparse.Namespace) -> int:
+    if _from_packages():
+        return packages_cli.status(args)
     workspace_root = Path(args.workspace).resolve() if args.workspace else default_workspace_root()
     # Real bug fixed here, found while adding --json: this line (and the
     # --offline notice below) printed to stdout unconditionally, ahead of
@@ -288,6 +297,8 @@ def cmd_check(args: argparse.Namespace) -> int:
     """Notify-only: reports what could be updated, changes nothing. Exits
     EXIT_UPDATES_AVAILABLE when something can be, so a scheduled task can act
     on the code; with --notify it also shows a desktop notification."""
+    if _from_packages():
+        return packages_cli.check(args)
     workspace_root = Path(args.workspace).resolve() if args.workspace else default_workspace_root()
     local_discovery = discover_workspace(workspace_root)
     _say_ignored(_ignored(local_discovery))
@@ -339,6 +350,8 @@ def cmd_clean_backups(args: argparse.Namespace) -> int:
 
 
 def cmd_restore_backup(args: argparse.Namespace) -> int:
+    if _from_packages():
+        return packages_cli.restore_backup(args)
     workspace_root = Path(args.workspace).resolve() if args.workspace else default_workspace_root()
     if args.list:
         found = list_backups(workspace_root, args.project)
@@ -372,6 +385,11 @@ def cmd_update(args: argparse.Namespace) -> int:
 
 
 def _install_or_update(args: argparse.Namespace, *, expect_installed: bool) -> int:
+    if _from_packages():
+        return packages_cli.install_or_update(args, expect_installed=expect_installed)
+    if getattr(args, "version", None) or getattr(args, "allow_downgrade", False):
+        print("--version and --allow-downgrade belong to the folder of releases (`source --set packages`).", file=sys.stderr)
+        return 1
     if getattr(args, "accept_unavailable_validation", False):
         # An explicit, per-run opt-in: the install still refuses by default.
         os.environ["EH3D_UPDATER_ACCEPT_UNAVAILABLE_VALIDATION"] = "1"
@@ -546,6 +564,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     update_p.set_defaults(func=cmd_update)
 
+    for sub in (install_p, update_p):
+        sub.add_argument("--version", help="Folder of releases only: this release instead of the newest one.")
+        sub.add_argument(
+            "--allow-downgrade", action="store_true",
+            help="Folder of releases only: allow --version to be older than the installed one. Nothing goes down without it.",
+        )
+
+    source_p = subparsers.add_parser(
+        "source", help="Show where updates come from (a folder of signed releases, the default, or GitHub); the options change it.",
+    )
+    source_p.add_argument("--set", choices=packages.SOURCES, help="packages: the signed releases of a folder. github: the git checkouts.")
+    source_p.add_argument("--packages-root", metavar="DIR", help="The folder of releases (the repositories with their dist folder, or a network share). Empty: the default.")
+    source_p.add_argument("--install-dir", metavar="DIR", help="Where the releases are installed. Empty: the default.")
+    source_p.set_defaults(func=packages_cli.source)
+
     check_p = subparsers.add_parser(
         "check", help="Notify only: list what could be updated and change nothing (exit code 10 when something can).",
     )
@@ -617,6 +650,10 @@ def main() -> int:
         try:
             from .qt_gui import launch_qt_gui
         except ImportError:
+            if _from_packages():
+                print("The window for the folder of releases needs PySide6 (run build.bat/build.sh to install it). "
+                      "The command line does the same: `eh3d-updater --cli status`.", file=sys.stderr)
+                return 2
             # A checkout can still run its original dependency-free desktop
             # shell before `pip install -e '.[gui]'` has been performed. This
             # is a compatibility bridge, not the preferred visual path.

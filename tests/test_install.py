@@ -729,7 +729,7 @@ def test_i13_promotion_completes_only_after_a_real_passing_health_check(tmp_path
         thread.join(timeout=5)
 
 
-def test_i13_promotion_stays_pending_when_the_health_check_fails(tmp_path: Path):
+def test_i13_a_failed_health_check_rolls_back_and_leaves_nothing_pending(tmp_path: Path):
     if not _SDK_SRC.is_dir():
         import pytest
         pytest.skip(f"no sibling HYDRA-UMC-SDK checkout at {_SDK_SRC}")
@@ -766,15 +766,15 @@ def test_i13_promotion_stays_pending_when_the_health_check_fails(tmp_path: Path)
 
         result = reloaded.clone_or_pull(_entry_with_health(port=closed_port), tmp_path)
 
-        # this project's own real acceptance test, end to end: the files DID
-        # promote (the checkout really is the new version), but a
-        # failing health check must never be reported as success, and
-        # must never be silently pruned from the journal either.
+        # end to end with the real journal of the sibling SDK: a failing health
+        # check is never a success, the previous version is put back and, with
+        # that done, the journal has nothing left to recover.
         assert not result.ok, "a failing health check must not be reported as a successful install"
-        assert "health" in result.message
+        assert "health" in result.message and "put back automatically" in result.message
         journal = reloaded.PromotionJournal(tmp_path / reloaded._JOURNAL_FILENAME)
-        assert len(journal.pending()) == 1, "the promotion must stay pending for recovery/a human, not be silently completed"
-        assert (local / "eh3d.project.json").read_text(encoding="utf-8").count("1.1.0") >= 1, "the promotion itself really did happen - only its health is in question"
+        assert journal.pending() == []
+        assert '"1.0.0"' in (local / "eh3d.project.json").read_text(encoding="utf-8"), "the previous version is the installed one again"
+        assert any(".failed-" in path.name for path in tmp_path.iterdir()), "the version that did not answer is kept beside it"
     finally:
         _reload_install_without_sdk()
 

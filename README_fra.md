@@ -18,7 +18,7 @@
 
 ---
 
-**Vérification d'honnêteté - ce qui tourne aujourd'hui :** une ligne de commande et une fenêtre Qt Quick qui trouvent les dépôts EH3D par leurs manifestes `eh3d.project.json`, comparent chaque copie locale à GitHub et installent ou mettent à jour un projet à la fois après une confirmation. La mise à jour est clonée, fusionnée sans forcer, puis construite et vérifiée d'abord dans un clone de préparation, et l'installation précédente est gardée en sauvegarde. C'est l'outil de mise à jour des autres écosystèmes de la famille avec les noms d'EH3D, avec 711 tests qui tournent sur un ordinateur avec un faux GitHub et des dépôts locaux. Il n'a pas encore servi à un travail réel et n'a jamais installé ni mis à jour un projet depuis le vrai GitHub.
+**Vérification d'honnêteté - ce qui tourne aujourd'hui :** une ligne de commande et une fenêtre Qt Quick qui trouvent les dépôts EH3D par leurs manifestes `eh3d.project.json`, comparent chaque copie locale à GitHub et installent ou mettent à jour un projet à la fois après une confirmation. La mise à jour est clonée, fusionnée sans forcer, puis construite et vérifiée d'abord dans un clone de préparation, et l'installation précédente est gardée en sauvegarde. C'est l'outil de mise à jour des autres écosystèmes de la famille avec les noms d'EH3D, avec 808 tests qui tournent sur un ordinateur avec un faux GitHub et des dépôts locaux. Il n'a pas encore servi à un travail réel et n'a jamais installé ni mis à jour un projet depuis le vrai GitHub.
 
 ---
 
@@ -30,7 +30,7 @@
 |---|---|
 | Version | `0.1.2` |
 | Maturité | Fonctionnel |
-| Tests | 711 |
+| Tests | 808 |
 | Pile technique | Python 3.10+ / PySide6 / Qt Quick |
 | Sur du matériel réel | Sans objet : il tourne sur le PC de la personne qui l'utilise |
 
@@ -45,7 +45,7 @@ Chaque ligne est une partie de ce dépôt et le feu dit où elle en est aujourd'
 | Domaine | État | Ce que cela veut dire ici |
 |---|---|---|
 | Logiciel | 🟡 | Une ligne de commande et une fenêtre Qt Quick trouvent les dépôts EH3D par leurs manifestes, les comparent à GitHub et installent ou mettent à jour un projet à la fois, avec un clone de préparation et une sauvegarde de l'installation précédente. |
-| Tests | 🟡 | 711 tests réussissent (`pytest`), avec un faux GitHub et des dépôts locaux (sans réseau) ; onze autres sont ignorés quand une copie voisine dont ils ont besoin manque. Une campagne à graine fixe fait échouer une commande d'une mise à jour à une étape choisie, de deux façons, et vérifie que l'installation ne reste jamais à moitié mise à jour et que l'exécution suivante termine la mise à jour. |
+| Tests | 🟡 | 808 tests réussissent (`pytest`), avec un faux GitHub et des dépôts locaux (sans réseau) ; certains sont ignorés quand une copie voisine dont ils ont besoin manque. Une campagne à graine fixe fait échouer une commande d'une mise à jour à une étape choisie, de deux façons, et vérifie que l'installation ne reste jamais à moitié mise à jour et que l'exécution suivante termine la mise à jour. |
 | Découverte | 🟡 | Les dépôts publics ne sont que des candidats : un projet entre dans l'écosystème quand son `eh3d.project.json` à la racine est valide et dit `EH3D` ; testé contre une fausse liste, pas contre le vrai GitHub. |
 | Usage réel | 🟠 | Il n'a pas encore servi à un travail réel et n'a jamais installé ni mis à jour un projet depuis le vrai GitHub ; seuls quelques dépôts EH3D existent à installer. |
 | Interface | 🟡 | La fenêtre fonctionne en huit langues et son pont Python est couvert par des tests ; la ligne de commande n'a besoin que de la bibliothèque standard. |
@@ -65,6 +65,34 @@ Chaque ligne est une partie de ce dépôt et le feu dit où elle en est aujourd'
 * **Une fenêtre en huit langues et une ligne de commande** (`--cli`) qui n'a besoin que de la bibliothèque standard, donc elle marche aussi sur une machine sans écran.
 * **D'abord les frères :** un manifeste de schéma 1.1 peut lister dans `depends_on` les dépôts que son `Cargo.toml` atteint par chemin ; `install` installe d'abord ceux qui manquent, dans l'ordre des dépendances, et un frère absent ou un cycle est une erreur qui arrête avant de cloner quoi que ce soit du projet lui-même.
 * **Pour les PC de développement, par git :** cet outil clone et met à jour des dépôts avec git sur les ordinateurs de ceux qui développent la suite ; la CM5 de l'atelier ne se met pas à jour avec lui mais **par releases** (`deploy/eh3d-update.py` d'EH3D-SERVER télécharge la release de GitHub dans `/opt`).
+
+### 📦 Sans GitHub : le dossier de releases (par défaut)
+
+L'outil installe les releases signées d'un dossier, sans GitHub et sans réseau. Le dossier contient les dépôts avec leurs releases (`<dossier>/<dépôt>/dist/release-X.Y.Z`) ou une copie des seules releases, par exemple sur un partage réseau (`<dossier>/<dépôt>/release-X.Y.Z`). Tout ce que le reste de cette page dit de GitHub, des clones git et des compilations vaut quand la source est réglée sur `github`.
+
+* **Tout est vérifié d'abord :** la signature de la fiche de la release (`eh3d-release.json`), le dépôt et la version qu'elle nomme, la taille et le SHA-256 de chaque fichier et la signature de chaque paquet, sur une copie privée. Une release qui échoue à un contrôle n'installe rien, et une plus ancienne n'est pas prise à sa place.
+* **Il ne revient jamais à une version antérieure sans demande :** il faut `--version` et `--allow-downgrade`.
+* **Les versions précédentes sont conservées :** chaque version a son dossier et `restore-backup` revient en arrière. Il n'installe jamais par-dessus un dépôt de code.
+* **Pas essayé en vrai :** il a été testé avec des releases faites et signées par ses tests ; une release arrive déjà compilée, aucun contrôle de compilation n'est donc lancé.
+
+```bash
+eh3d-updater --cli source --packages-root <folder of releases>
+eh3d-updater --cli status
+eh3d-updater --cli install EH3D-PHOENIX-PCB
+eh3d-updater --cli update EH3D-PHOENIX-PCB --preview
+eh3d-updater --cli update EH3D-PHOENIX-PCB
+eh3d-updater --cli update EH3D-PHOENIX-PCB --version 0.2.2 --allow-downgrade
+eh3d-updater --cli restore-backup EH3D-PHOENIX-PCB
+eh3d-updater --cli source --set github
+```
+
+| Réglage | Par défaut | Ce qu'il fait |
+|---|---|---|
+| `update_source` / `EH3D_UPDATER_UPDATE_SOURCE` | `packages` | `packages` (un dossier de releases) ou `github` (clones git) ; s'il n'est pas défini et que `source_base_url` l'est, `github` |
+| `packages_root` / `EH3D_UPDATER_PACKAGES_ROOT` | le dossier qui contient ce dépôt | le dossier de releases |
+| `packages_install_dir` / `EH3D_UPDATER_PACKAGES_DIR` | `~/EH3D-Apps` | où les releases sont installées |
+| `packages_arch` / `EH3D_UPDATER_PACKAGES_ARCH` | le système de cet ordinateur | les paquets à prendre (par exemple `linux-aarch64`) |
+| `packages_max_unpacked_mb` | 4096 | taille maximale d'une release décompressée, en Mo |
 
 ## 🧩 Rôle dans EH3D
 
@@ -157,7 +185,7 @@ Pour prendre une capture de la fenêtre sans l'ouvrir à la main, lancez-la avec
 
 ## 🧪 Tests
 
-La suite compte 711 tests qui réussissent (`pytest tests`), et onze autres qui sont ignorés quand une copie voisine dont ils ont besoin n'est pas à côté de celle-ci. Ils tournent avec un faux GitHub et des dépôts locaux, sans réseau, et couvrent le contrat du manifeste, la découverte, la comparaison des versions et des commits, l'installation et la mise à jour avec le clone de préparation et les refus (modifications locales, branche divergente, version inférieure, manifeste invalide, construction qui échoue), les sauvegardes et la restauration, la chaîne de preuves, la politique de signature, les réglages et profils, les messages et les huit langues de la fenêtre, et le pont Python de la fenêtre (hors écran). Un test vérifie aussi que l'arborescence de chaque README liste chaque entrée versionnée de premier niveau. La CI les exécute sous Linux et sous Windows, plus `python tools/ci_validate.py` et un contrôle de syntaxe de chaque fichier Python. La CI les exécute aussi sans la fenêtre sous Python 3.10 et 3.13, la plus ancienne et la plus récente que le paquet promet, et une commande qui échoue nomme son fichier de journal complet.
+La suite compte 808 tests qui réussissent (`pytest tests`), et onze autres qui sont ignorés quand une copie voisine dont ils ont besoin n'est pas à côté de celle-ci. Ils tournent avec un faux GitHub et des dépôts locaux, sans réseau, et couvrent le contrat du manifeste, la découverte, la comparaison des versions et des commits, l'installation et la mise à jour avec le clone de préparation et les refus (modifications locales, branche divergente, version inférieure, manifeste invalide, construction qui échoue), les sauvegardes et la restauration, la chaîne de preuves, la politique de signature, les réglages et profils, les messages et les huit langues de la fenêtre, et le pont Python de la fenêtre (hors écran). Un test vérifie aussi que l'arborescence de chaque README liste chaque entrée versionnée de premier niveau. La CI les exécute sous Linux et sous Windows, plus `python tools/ci_validate.py` et un contrôle de syntaxe de chaque fichier Python. La CI les exécute aussi sans la fenêtre sous Python 3.10 et 3.13, la plus ancienne et la plus récente que le paquet promet, et une commande qui échoue nomme son fichier de journal complet.
 
 ## 🏗️ Compilation et publication
 
@@ -179,6 +207,7 @@ EH3D-UPDATER/
 │   ├── github_client.py detect.py               les versions sur GitHub et les copies locales
 │   ├── project_manifest.py registry.py          le contrat du manifeste et sa forme d'exécution
 │   ├── install.py commits.py                    installer, mettre à jour, sauvegarder ; comparer les commits
+│   ├── packages.py  packages_cli.py             installer et mettre à jour depuis un dossier de releases signées
 │   ├── evidence.py signature.py                 le journal de preuves et la politique de signature
 │   ├── qt_gui.py qml/                           la fenêtre Qt Quick et son QML
 │   ├── shot.py                                  le mode capture de la fenêtre (--shot) : ses arguments
