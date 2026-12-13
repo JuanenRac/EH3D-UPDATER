@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+- **No workflow runs on a timer any more:** the scheduled triggers (and the notice sent to the central dashboard, where there was one) are removed, so GitHub Actions only works on the software of this repository when it changes or when a person starts it.
+
 ## [0.1.3] - Install and update without GitHub, from a folder of signed releases
 
 - **The tests no longer see an old `hydra-umc-sdk` installed in the Python of the computer (fix):** one found there turned the durable journal on in every test and made some fail. Only the checkout next to the repository, which a test adds to the path itself, can be imported by the tests. A test that runs only with that checkout still expected a failed health check to stay pending; it now expects what the program does, the previous version put back.

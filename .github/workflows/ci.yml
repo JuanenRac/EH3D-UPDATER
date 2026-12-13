@@ -9,10 +9,6 @@ on:
   push:
   pull_request:
   workflow_dispatch:
-  schedule:
-    # once a week, to notice a change in another repository of the suite
-    - cron: "17 5 * * 1"
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
