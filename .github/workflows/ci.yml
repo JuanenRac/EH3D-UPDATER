@@ -125,6 +125,8 @@ jobs:
         env:
           # the token of the run raises the limit of the GitHub API from 60 to 1000 requests an hour
           GITHUB_TOKEN: ${{ github.token }}
+          # the manifests are read from GitHub: the default source, a folder of releases, is not set on a runner
+          EH3D_UPDATER_UPDATE_SOURCE: github
         run: |
           python -m pip install .
           mkdir -p "$RUNNER_TEMP/empty-workspace"
