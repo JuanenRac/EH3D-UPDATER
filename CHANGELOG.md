@@ -8,6 +8,8 @@ All notable changes to this project are documented here.
 
 - The README now starts with the name and e-mail of the author.
 
+- **The job that reads the manifests of the suite asks for GitHub as its source (fix):** since the default source became a folder of signed releases, `status` on a runner stopped with "no folder of releases is set". The job now sets `EH3D_UPDATER_UPDATE_SOURCE=github`; 2 new tests.
+
 - **No workflow runs on a timer any more:** the scheduled triggers (and the notice sent to the central dashboard, where there was one) are removed, so GitHub Actions only works on the software of this repository when it changes or when a person starts it.
 
 ## [0.1.3] - Install and update without GitHub, from a folder of signed releases
