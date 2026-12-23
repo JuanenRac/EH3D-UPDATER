@@ -9,7 +9,6 @@ untouched, and the kept installation comes back with `restore-backup`. No key of
 from __future__ import annotations
 
 import json
-import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
