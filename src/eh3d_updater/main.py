@@ -80,14 +80,15 @@ def resolve_workspace_root() -> Path:
     script's own behavior never depends on a GUI preference saved on the
     same machine.
     """
-    if packages.update_source() == packages.SOURCE_PACKAGES:
+    if _from_packages():
         # the folder the releases are installed in, never the folder of the source checkouts
         return packages.install_dir()
     return settings.get_saved_workspace_root() or default_workspace_root()
 
 
 def _from_packages() -> bool:
-    return packages.update_source() == packages.SOURCE_PACKAGES
+    """Built packages are installed, from a folder or from the GitHub releases, and not git checkouts."""
+    return packages.update_source() in (packages.SOURCE_PACKAGES, packages.SOURCE_RELEASES)
 
 
 #: Exit code of `check` when something can be updated (0: nothing to do).
@@ -574,7 +575,7 @@ def build_parser() -> argparse.ArgumentParser:
     source_p = subparsers.add_parser(
         "source", help="Show where updates come from (a folder of signed releases, the default, or GitHub); the options change it.",
     )
-    source_p.add_argument("--set", choices=packages.SOURCES, help="packages: the signed releases of a folder. github: the git checkouts.")
+    source_p.add_argument("--set", choices=packages.SOURCES, help="packages: the signed releases of a folder. releases: the signed packages of the GitHub releases. github: the git checkouts.")
     source_p.add_argument("--packages-root", metavar="DIR", help="The folder of releases (the repositories with their dist folder, or a network share). Empty: the default.")
     source_p.add_argument("--install-dir", metavar="DIR", help="Where the releases are installed. Empty: the default.")
     source_p.set_defaults(func=packages_cli.source)

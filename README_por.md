@@ -24,7 +24,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**Verificação de honestidade - o que funciona hoje:** uma linha de comandos e uma janela Qt Quick que encontram os repositórios EH3D pelos seus manifestos `eh3d.project.json`, comparam cada cópia local com o GitHub e instalam ou atualizam um de cada vez após uma confirmação. A atualização é clonada, fundida sem forçar, e construída e verificada primeiro num clone de preparação, e a instalação anterior fica guardada como cópia de segurança. É o atualizador dos outros ecossistemas da família com os nomes do EH3D, com 804 testes que correm num computador com um GitHub simulado e repositórios locais. Ainda não foi usado para trabalho real e nunca instalou nem atualizou um projeto a partir do GitHub real.
+**Verificação de honestidade - o que funciona hoje:** uma linha de comandos e uma janela Qt Quick que encontram os repositórios EH3D pelos seus manifestos `eh3d.project.json`, comparam cada cópia local com o GitHub e instalam ou atualizam um de cada vez após uma confirmação. A atualização é clonada, fundida sem forçar, e construída e verificada primeiro num clone de preparação, e a instalação anterior fica guardada como cópia de segurança. É o atualizador dos outros ecossistemas da família com os nomes do EH3D, com 862 testes que correm num computador com um GitHub simulado e repositórios locais. Ainda não foi usado para trabalho real e nunca instalou nem atualizou um projeto a partir do GitHub real.
 
 ---
 
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | Versão | `0.1.4` |
 | Maturidade | Funcional |
-| Testes | 804 |
+| Testes | 862 |
 | Tecnologias | Python 3.10+ / PySide6 / Qt Quick |
 | Em hardware real | Não se aplica: corre no PC da pessoa que o usa |
 
@@ -51,7 +51,7 @@ Cada linha é uma parte deste repositório e a luz diz até onde chega hoje. É 
 | Área | Estado | O que significa aqui |
 |---|---|---|
 | Software | 🟡 | Uma linha de comandos e uma janela Qt Quick encontram os repositórios EH3D pelos seus manifestos, comparam-nos com o GitHub e instalam ou atualizam um de cada vez, com um clone de preparação e uma cópia da instalação anterior. |
-| Testes | 🟡 | Passam 804 testes (`pytest`), com um GitHub simulado e repositórios locais (sem rede); alguns são ignorados quando falta um repositório vizinho de que precisam. Uma campanha com semente fixa faz falhar um comando de uma atualização num passo escolhido, de duas maneiras, e verifica que a instalação nunca fica a meio e que a execução seguinte conclui a atualização. |
+| Testes | 🟡 | Passam 862 testes (`pytest`), com um GitHub simulado e repositórios locais (sem rede); alguns são ignorados quando falta um repositório vizinho de que precisam. Uma campanha com semente fixa faz falhar um comando de uma atualização num passo escolhido, de duas maneiras, e verifica que a instalação nunca fica a meio e que a execução seguinte conclui a atualização. |
 | Descoberta | 🟡 | Os repositórios públicos são só candidatos: um projeto entra no ecossistema quando o seu `eh3d.project.json` da raiz valida e diz `EH3D`; testado contra uma listagem simulada, não executado contra o GitHub real. |
 | Uso real | 🟠 | Ainda não foi usado para trabalho real e nunca instalou nem atualizou um projeto a partir do GitHub real; só existem poucos repositórios EH3D para instalar. |
 | Interface | 🟡 | A janela funciona em oito idiomas e a sua ponte Python está coberta por testes; a linha de comandos só precisa da biblioteca padrão. |
@@ -80,6 +80,8 @@ O atualizador instala as versões assinadas de uma pasta, sem o GitHub e sem red
 * **Nunca desce de versão sem pedido:** uma anterior precisa de `--version` e `--allow-downgrade`.
 * **As versões anteriores são conservadas:** cada versão tem a sua pasta e `restore-backup` volta atrás. Nunca instala por cima de um repositório de código.
 * **Ainda não experimentado a sério:** foi testado com versões feitas e assinadas pelos seus testes; uma versão já vem compilada, por isso não corre nenhuma verificação de compilação.
+* **As mesmas versões a partir do GitHub:** `source --set releases` transfere o registo assinado da versão mais recente e, só quando a assinatura está correta, os ficheiros que ele indica (apenas HTTPS para o GitHub, com limite de tamanho e de tempo). Depois tudo é verificado e instalado como a partir de uma pasta; o que não tem assinatura válida não instala nada.
+* **Uma versão nova que não arranca não fica:** cada pacote é arrancado antes de ocupar o seu lugar (um comando curto do programa, com pastas próprias vazias e um limite de tempo). Se falhar, mantém-se a versão em uso e a nova fica em `.failed/`. Um clone git é verificado depois de atualizado quando `start_checks` indica o seu comando, e a pasta anterior é reposta, também após uma execução cortada. Nada é apagado. Os projetos sem verificação conhecida (Studio, firmware, Android) e os pacotes de outro sistema não são arrancados.
 
 ```bash
 eh3d-updater --cli source --packages-root <folder of releases>
@@ -89,16 +91,21 @@ eh3d-updater --cli update EH3D-PHOENIX-PCB --preview
 eh3d-updater --cli update EH3D-PHOENIX-PCB
 eh3d-updater --cli update EH3D-PHOENIX-PCB --version 0.2.2 --allow-downgrade
 eh3d-updater --cli restore-backup EH3D-PHOENIX-PCB
+eh3d-updater --cli source --set releases
 eh3d-updater --cli source --set github
 ```
 
 | Definição | Por omissão | O que faz |
 |---|---|---|
-| `update_source` / `EH3D_UPDATER_UPDATE_SOURCE` | `packages` | `packages` (uma pasta de versões) ou `github` (clones git); se não estiver definida mas `source_base_url` estiver, `github` |
+| `update_source` / `EH3D_UPDATER_UPDATE_SOURCE` | `packages` | `packages` (uma pasta de versões), `releases` (as versões assinadas no GitHub) ou `github` (clones git); se não estiver definida mas `source_base_url` estiver, `github` |
 | `packages_root` / `EH3D_UPDATER_PACKAGES_ROOT` | a pasta que contém este repositório | a pasta de versões |
 | `packages_install_dir` / `EH3D_UPDATER_PACKAGES_DIR` | `~/EH3D-Apps` | onde se instalam as versões |
 | `packages_arch` / `EH3D_UPDATER_PACKAGES_ARCH` | o sistema deste computador | os pacotes a usar (por exemplo `linux-aarch64`) |
 | `packages_max_unpacked_mb` | 4096 | tamanho máximo de uma versão depois de extraída, em MB |
+| `download_timeout_s` | 1800 | com `releases`, segundos que um ficheiro pode demorar |
+| `start_check` / `EH3D_UPDATER_START_CHECK` | ligada | `false` ou `off` desliga a verificação de arranque |
+| `start_timeout_seconds` / `EH3D_UPDATER_START_TIMEOUT` | 60 | quanto pode demorar um arranque, ou um serviço que respondia antes de atualizar; mais de 0 e menos de 3600 |
+| `start_checks` | incluídas | `{"EH3D-NOME": ["programa", "argumento"]}`: o comando de arranque de um projeto |
 
 ## 🧩 Papel no EH3D
 
@@ -135,6 +142,8 @@ Como as partes deste repositório se encaixam: quem o usa, o que contém e de qu
 | Fuga de segredos | o registo de evidências não leva segredos; o GitHub lê-se sem token (um `GITHUB_TOKEN` opcional só sobe o limite de pedidos); a ferramenta nunca o imprime |
 | Um script de validação que não pode correr aqui | uma instalação que não se pode validar porque falta uma ferramenta é recusada a menos que a aceites (a definição `validation_unavailable` ou `EH3D_UPDATER_ACCEPT_UNAVAILABLE_VALIDATION=1`) |
 | Duas instâncias ao mesmo tempo | uma instância que encontra outra a trabalhar na área de trabalho recusa limpar ou restaurar cópias de segurança |
+| Uma versão nova que não arranca | é arrancada antes de ocupar o lugar e, se falhar, mantém-se a versão em uso; isso mostra que carrega, não que funcione |
+| Uma transferência alterada | apenas HTTPS para o GitHub; o registo e cada pacote precisam de uma assinatura válida da chave das versões, senão nada é instalado |
 
 **O que não é defendido:** o script de compilação de um projeto instalado é código desse projeto e corre com os teus direitos, por isso instala só o que for de confiança; os commits sem assinatura são aceites por omissão; e a ferramenta não teve revisão independente. Comunica uma vulnerabilidade em privado (ver [SECURITY.md](SECURITY.md)).
 
@@ -191,7 +200,7 @@ Para tirar uma captura da janela sem a abrir à mão, execute-o com `--shot FICH
 
 ## 🧪 Testes
 
-A suite tem 804 testes que passam (`pytest tests`), e mais dez que são ignorados quando uma cópia vizinha de que precisam não está junto a esta. Correm com um GitHub simulado e repositórios locais, sem rede, e cobrem o contrato do manifesto, a descoberta, a comparação de versões e commits, a instalação e a atualização com o clone de preparação e as recusas (alterações locais, ramo divergente, versão inferior, manifesto inválido, construção que falha), as cópias de segurança e o restauro, a cadeia de evidências, a política de assinaturas, as definições e os perfis, as mensagens e os oito idiomas da janela, e a ponte Python da janela (fora do ecrã). Um teste verifica também que a árvore de ficheiros de cada README lista cada entrada versionada de primeiro nível. A CI executa-os em Linux e Windows, mais `python tools/ci_validate.py` e uma verificação de sintaxe de cada ficheiro Python. A CI executa-os também sem o ecrã em Python 3.10 e 3.13, a mais antiga e a mais recente que o pacote promete, e um comando que falha indica o seu ficheiro de registo completo.
+A suite tem 862 testes que passam (`pytest tests`), e mais dez que são ignorados quando uma cópia vizinha de que precisam não está junto a esta. Correm com um GitHub simulado e repositórios locais, sem rede, e cobrem o contrato do manifesto, a descoberta, a comparação de versões e commits, a instalação e a atualização com o clone de preparação e as recusas (alterações locais, ramo divergente, versão inferior, manifesto inválido, construção que falha), as cópias de segurança e o restauro, a cadeia de evidências, a política de assinaturas, as definições e os perfis, as mensagens e os oito idiomas da janela, e a ponte Python da janela (fora do ecrã). Um teste verifica também que a árvore de ficheiros de cada README lista cada entrada versionada de primeiro nível. A CI executa-os em Linux e Windows, mais `python tools/ci_validate.py` e uma verificação de sintaxe de cada ficheiro Python. A CI executa-os também sem o ecrã em Python 3.10 e 3.13, a mais antiga e a mais recente que o pacote promete, e um comando que falha indica o seu ficheiro de registo completo.
 
 ## 🏗️ Compilação e publicação
 
@@ -214,6 +223,8 @@ EH3D-UPDATER/
 │   ├── project_manifest.py registry.py          o contrato do manifesto e a sua forma em execução
 │   ├── install.py commits.py                    instalar, atualizar, cópias; comparar commits
 │   ├── packages.py  packages_cli.py             instalar e atualizar a partir de uma pasta de versões assinadas
+│   ├── rollback.py                              verificar o arranque e voltar à anterior
+│   ├── release_download.py                      versões assinadas obtidas do GitHub
 │   ├── evidence.py signature.py                 o registo de evidências e a política de assinaturas
 │   ├── qt_gui.py qml/                           a janela Qt Quick e o seu QML
 │   ├── shot.py                                  o modo de captura da janela (--shot): os seus argumentos

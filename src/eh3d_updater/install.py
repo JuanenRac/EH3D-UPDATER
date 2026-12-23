@@ -34,6 +34,7 @@ from pathlib import Path
 from typing import Callable, Iterator, Mapping
 from uuid import uuid4
 
+from . import rollback
 from .dependencies import DependencyError, install_order
 from .evidence import installed_state, record_attempt
 from .messages import coded
@@ -41,75 +42,20 @@ from .project_manifest import ManifestValidationError, ProjectManifest, parse_ma
 from .registry import ProjectEntry, github_repo_url
 from .signature import current_policy, release_candidate, unsigned_reason, verify_revision
 
-# P01/the durable version of this module's own in-process
-# self-heal for the narrow gap between the 2 promotion renames below (see
-# clone_or_pull's own docstring) - HYDRA-UMC-SDK's promotion_journal
-# module, shared with HYDRA-UMC-OPS-AGENT's own canary_deploy.py, exactly
-# as that fix's own comment called for. Optional (see pyproject.toml's
-# own "durable-journal" extra) so this project's safety-critical update
-# core stays usable with zero external dependencies - the SAME
-# stdlib-only-by-default / opt-in-extra shape this module's own PySide6
-# GUI dependency already established. Without it installed, promotion
-# still works exactly as before (the in-process self-heal already in
-# clone_or_pull), just without surviving a full process crash.
-#
-# P01/the same optional package also carries check_service_health -
-# when a project's own manifest declares a real service_port +
-# service_health_path, a promotion is not reported as a real success
-# until that real endpoint answers healthy (see _health_check_url_for()
-# and clone_or_pull's own promotion step below), and a crash between
-# promoting and checking is itself recoverable via
-# recover_interrupted_promotions() (the pending check runs for real on
-# the next call, never repeating the build).
-try:
-    from hydra_umc_sdk.promotion_journal import PromotionJournal, PromotionPhase
-    from hydra_umc_sdk.promotion_journal import check_service_health as _check_service_health
-    from hydra_umc_sdk.promotion_journal import recover as _recover_promotions
-    _HAS_DURABLE_JOURNAL = True
-except ImportError:
-    _HAS_DURABLE_JOURNAL = False
-
-# One journal file per workspace, not per project - a single small JSON
-# file covers however many projects this workspace ever promotes,
-# consistent with PromotionJournal's own "proportionate for a handful of
-# records" design.
-_JOURNAL_FILENAME = ".eh3d_updater_promotion_journal.json"
-
-
 def _health_check_url_for(entry: ProjectEntry) -> str | None:
-    """this project's own real 'servicio comprobado' target - only ever built when
-    the project's own manifest declares BOTH `service_port` and
-    `service_health_path` (see ProjectEntry's own field comments); either
-    alone declares nothing checkable. Always `127.0.0.1`: this checks
-    whatever is listening on THIS host, immediately after THIS host's own
-    checkout was just promoted - never a remote address a manifest could
-    otherwise smuggle in. A project whose real runtime lives elsewhere
-    (e.g. deployed separately to /opt/hydra-umc/<svc> and restarted by
-    HYDRA-UMC-OS's own provisioning scripts, not served directly from this
-    checkout) simply should not declare `service_health_path` in a context
-    where checking it here wouldn't mean anything - that is the project's
-    own manifest to author, not a judgment call this function makes."""
+    """The service a project declares (`service_port` and `service_health_path`, both), always on 127.0.0.1: what listens on this computer."""
     if entry.service_port is None or not entry.service_health_path:
         return None
     return f"http://127.0.0.1:{entry.service_port}{entry.service_health_path}"
 
 
 def recover_interrupted_promotions(workspace_root: Path) -> list[str]:
-    """Heals any promotion this updater itself started and never finished
-    - a real process crash, `kill -9`, power loss, or a reboot exactly
-    between the 2 renames in clone_or_pull's own promotion step. Called
-    once at the start of install_or_update() (every real entry point -
-    CLI, Tkinter GUI, Qt GUI - funnels through it), so a genuinely
-    interrupted prior run is healed before another update ever proceeds.
-
-    Returns the human-readable actions recover() took (empty if nothing
-    was pending, OR if hydra-umc-sdk itself isn't installed - see this
-    module's own header comment for why that is a real, honest no-op
-    rather than an error)."""
-    if not _HAS_DURABLE_JOURNAL:
-        return []
-    journal = PromotionJournal(workspace_root / _JOURNAL_FILENAME)
-    return _recover_promotions(journal)
+    """Finishes or undoes an update that an earlier run did not finish (a killed process, a power cut between the two renames or before the checks).
+    Called before every install, update, restore and clean-up. Returns what was done."""
+    done = rollback.recover(workspace_root)
+    for line in done:
+        print(line, file=sys.stderr)
+    return done
 
 
 # Checked in this order - the first one that exists in the checkout is the
@@ -846,21 +792,20 @@ def clone_or_pull(
     # live checkout nor a clear indication of which path holds the real
     # one.
     backup_path = workspace_root / f"{entry.name}.backup-{uuid4().hex[:8]}"
-    # P01/a durable journal entry, written to disk BEFORE the
-    # first real rename, so recover_interrupted_promotions() can heal
-    # this promotion even if the process itself dies right here - the
-    # in-process self-heal below still runs unconditionally either way,
-    # this is additive, never a replacement for it. journal is None
-    # (never referenced past this point) when hydra-umc-sdk isn't
-    # installed - see this module's own header comment.
-    health_check_url = _health_check_url_for(entry)
-    journal = PromotionJournal(workspace_root / _JOURNAL_FILENAME) if _HAS_DURABLE_JOURNAL else None
-    promotion_id = journal.begin(entry.name, path, staging_path, backup_path, health_check_url=health_check_url).promotion_id if journal else None
+    sha_label = candidate_sha[:12]
+    # a service is only expected to answer after the update when it answered before it: one that was not running says nothing about the new version
+    health_url = _health_check_url_for(entry)
+    if health_url and rollback.answers(health_url) is not None:
+        _checkpoint(progress, "validation", "cp_health_not_running", url=health_url)
+        health_url = None
     _checkpoint(progress, "validation", "cp_promoting")
     try:
+        # written before the first rename, so that a cut from here on is finished or undone by the next run
+        rollback.begin(workspace_root, entry.name, backup=backup_path.name, health_url=health_url)
         path.rename(backup_path)
     except OSError as exc:
         # Something has a file of the installation open (the tool running, a terminal inside the folder, an editor): nothing was changed and the candidate is thrown away.
+        rollback.end(workspace_root, entry.name)
         _rmtree_best_effort(staging_path)
         return InstallResult(False, coded("set_aside_failed", path=str(path), error=str(exc)), build_result.output)
     try:
@@ -869,8 +814,6 @@ def clone_or_pull(
         os.utime(backup_path, None)
     except OSError:
         pass
-    if journal:
-        journal.advance(promotion_id, PromotionPhase.BACKED_UP)
     try:
         staging_path.rename(path)
     except OSError as exc:
@@ -878,55 +821,43 @@ def clone_or_pull(
             backup_path.rename(path)
         except OSError:
             return InstallResult(False, coded("promotion_double_failure", path=str(path), backup=str(backup_path), error=str(exc)), build_result.output)
-        if journal:
-            # The in-process self-heal above already fully resolved this -
-            # nothing left for a later recover_interrupted_promotions()
-            # call to do.
-            journal.complete(promotion_id)
+        rollback.end(workspace_root, entry.name)
         return InstallResult(False, coded("promotion_restored", error=str(exc), path=str(path), staging=str(staging_path)), build_result.output)
-    if journal:
-        journal.advance(promotion_id, PromotionPhase.PROMOTED)
-    sha_label = candidate_sha[:12]
-    # a promotion that finishes its 2 renames is not yet a HEALTHY
-    # promotion when the project itself declares a real health endpoint -
-    # check it for real before ever calling this a success, rather than
-    # treating "the files moved" as the whole postcondition. Skipped
-    # entirely (same as before this feature existed) when the project
-    # declares no health endpoint, or the optional durable-journal
-    # dependency isn't installed at all (no journal to even record the
-    # check against - see this module's own header comment).
-    if journal and health_check_url:
-        healthy, reason = _check_service_health(health_check_url)
-        if not healthy:
-            failed_kept = workspace_root / f"{entry.name}.failed-{uuid4().hex[:8]}"
-            try:
-                # the new version does not answer: put the previous installation back by itself and keep the failed one beside it to be looked at
-                path.rename(failed_kept)
-                try:
-                    backup_path.rename(path)
-                except OSError:
-                    failed_kept.rename(path)
-                    raise
-            except OSError:
-                return InstallResult(
-                    False,
-                    coded("health_failed", path=str(path), version=candidate.version, commit=sha_label, url=health_check_url, reason=str(reason)),
-                    build_result.output,
-                )
-            journal.complete(promotion_id)
+    rollback.set_phase(workspace_root, entry.name, rollback.PHASE_PROMOTED)
+    # moving the folders is not yet a working update: the configured start check and the service that was answering are asked
+    problem = rollback.checkout_problem(entry.name, path)
+    service_problem = None
+    if problem is None and health_url:
+        service_problem = rollback.wait_for_service(health_url)
+    if problem is not None or service_problem is not None:
+        try:
+            failed_kept = rollback.put_back(workspace_root, entry.name)
+        except OSError:
+            failed_kept = None
+        if failed_kept is None:
             return InstallResult(
                 False,
-                coded("health_rolled_back", path=str(path), version=candidate.version, commit=sha_label, url=health_check_url, reason=str(reason), failed=str(failed_kept)),
+                coded("start_failed", path=str(path), version=candidate.version, commit=sha_label, reason=str(problem or service_problem), backup=str(backup_path)),
                 build_result.output,
             )
-        journal.complete(promotion_id)
+        if problem is not None:
+            return InstallResult(
+                False,
+                coded("start_rolled_back", path=str(path), version=candidate.version, commit=sha_label, reason=problem, failed=str(failed_kept)),
+                build_result.output,
+            )
         return InstallResult(
-            True,
-            coded("updated_health", path=str(path), version=candidate.version, commit=sha_label, reason=str(reason), backup=str(backup_path)),
+            False,
+            coded("health_rolled_back", path=str(path), version=candidate.version, commit=sha_label, url=health_url, reason=str(service_problem), failed=str(failed_kept)),
             build_result.output,
         )
-    if journal:
-        journal.complete(promotion_id)
+    rollback.end(workspace_root, entry.name)
+    if health_url:
+        return InstallResult(
+            True,
+            coded("updated_health", path=str(path), version=candidate.version, commit=sha_label, reason="it answers", backup=str(backup_path)),
+            build_result.output,
+        )
     return InstallResult(
         True,
         coded("updated", path=str(path), version=candidate.version, commit=sha_label, backup=str(backup_path)),
@@ -1141,11 +1072,7 @@ def _install_or_update(
     protect, so it still gets its separate run_build_script call here,
     exactly as before.
 
-    P01: heals any promotion a PREVIOUS run of this updater started and
-    never finished (a real process crash exactly between clone_or_pull's
-    own 2 promotion renames) before this run's own work begins - see
-    recover_interrupted_promotions()'s own doc comment. A genuine no-op
-    when nothing was pending, or when hydra-umc-sdk isn't installed."""
+    An update that a PREVIOUS run started and never finished is finished or undone first - see recover_interrupted_promotions()."""
     if is_running_checkout(workspace_root / entry.name):
         return [InstallResult(False, coded("running_checkout", name=entry.name))]
     with workspace_lock(workspace_root):

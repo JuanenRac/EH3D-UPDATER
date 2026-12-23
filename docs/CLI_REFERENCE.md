@@ -67,6 +67,7 @@ By default the updater installs the **signed releases of a folder**, with no Git
 eh3d-updater --cli source                                  # shows the choice in force and the folders
 eh3d-updater --cli source --packages-root DIR              # the folder of releases
 eh3d-updater --cli source --install-dir DIR                # where they are installed (default ~/EH3D-Apps)
+eh3d-updater --cli source --set releases                   # the signed releases of GitHub
 eh3d-updater --cli source --set github                     # back to the git checkouts (or --set packages)
 eh3d-updater --cli update PROJECT --version X.Y.Z          # that release and not the newest
 eh3d-updater --cli update PROJECT --version X.Y.Z --allow-downgrade   # needed to go back to an older one
@@ -77,6 +78,17 @@ eh3d-updater --cli restore-backup PROJECT [--list]         # the version that wa
 A folder of releases holds `<folder>/<repository>/dist/release-X.Y.Z` or `<folder>/<repository>/release-X.Y.Z`. A release is installed only
 with its signed record (`eh3d-release.json` and `eh3d-release.json.sig`); every file is checked against it, and every package and firmware
 image against its own `.sig`. The exit codes are those of the other commands (0, 1, and 10 from `check`).
+
+With the source `releases` the same files are taken from the GitHub releases of each repository: the signed record first, and only when its signature
+is right the files it names, over HTTPS to GitHub hosts only. `download_timeout_s` (1800) limits the time of one file. `status` and `check` then
+list only what is installed.
+
+### A new version that does not start
+
+A package is started before it takes its place; when it fails, the version in use stays and the new one is kept in `.failed/`. A git checkout is
+checked after an update only when `start_checks` names its command. The settings are `start_check` (`false` or `off` switches it off),
+`start_timeout_seconds` (60) and `start_checks` (`{"EH3D-NAME": ["program", "argument"]}`); `EH3D_UPDATER_START_CHECK` and
+`EH3D_UPDATER_START_TIMEOUT` win over the first two. A project with no known check and a package built for another system are not started.
 
 The sections below describe the commands with the source `github`.
 

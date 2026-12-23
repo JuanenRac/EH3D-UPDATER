@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **A new version that does not start does not stay:** a package is started (a short command of the program, with empty folders of its own and a time limit) before it takes its place; when it fails, the version in use stays and the new one is kept in `.failed/`. A git checkout is checked with the commands of the setting `start_checks` and the previous folder is put back, also after a run that was cut. Settings: `start_check`, `start_timeout_seconds` (60) and `start_checks`. Projects with no known check and packages of another system are not started. The built-in commands have been run against built Windows packages; on Linux and macOS they have not.
+- **The signed releases can be taken from GitHub:** `source --set releases` downloads the signed record of a release and the files it names and installs them as from a folder; nothing without a valid signature is installed. The default source is still `packages`. Setting `download_timeout_s` (1800).
+
+### Changed
+
+- **No optional dependency on `hydra-umc-sdk`:** the journal of an interrupted update is part of this package and the `durable-journal` extra is gone. An entry written by the journal of the SDK is no longer read.
+- **The health check of a project is asked only when its service answered before the update**, so a service that was not running no longer makes an update go back.
+
 ## [0.1.4] - A copy set aside goes back when an install fails, and strict signature policies tried end to end
 
 ### Fixed

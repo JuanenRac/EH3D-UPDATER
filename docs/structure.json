@@ -91,6 +91,32 @@
           }
         },
         {
+          "name": "rollback.py",
+          "desc": {
+            "en": "start check of an update and the way back",
+            "es": "comprobar que arranca y volver a la anterior",
+            "de": "Startprüfung eines Updates und der Rückweg",
+            "fr": "contrôle de démarrage et retour en arrière",
+            "it": "prova di avvio e ritorno alla precedente",
+            "ja": "起動確認と前の版への復帰",
+            "zh": "启动检查与回退",
+            "pt": "verificar o arranque e voltar à anterior"
+          }
+        },
+        {
+          "name": "release_download.py",
+          "desc": {
+            "en": "signed releases taken from GitHub",
+            "es": "releases firmadas bajadas de GitHub",
+            "de": "signierte Releases von GitHub holen",
+            "fr": "releases signées prises sur GitHub",
+            "it": "release firmate prese da GitHub",
+            "ja": "署名済みリリースを GitHub から取得",
+            "zh": "从 GitHub 获取已签名发布版本",
+            "pt": "versões assinadas obtidas do GitHub"
+          }
+        },
+        {
           "desc": {
             "en": "the evidence log and the signed-commit policy",
             "es": "el registro de evidencias y la política de firmas",
