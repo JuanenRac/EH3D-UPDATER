@@ -32,7 +32,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow
 from shiboken6 import getCppPointer, wrapInstance
 
-from . import __version__, i18n, packages, profiles, settings, shot
+from . import __version__, i18n, packages, profiles, release_download, settings, shot
 from .commits import NEW_COMMITS, commit_states
 from .detect import LocalStatus, discover_workspace
 from .github_client import RemoteStatus, discover_remote_projects, fetch_all
@@ -139,7 +139,9 @@ class UpdaterBridge(QObject):
         super().__init__()
         self._ephemeral = ephemeral
         #: The folder of signed releases is the source (the default); the window of the picture mode keeps the plain one.
-        self._packages = not ephemeral and packages.update_source() == packages.SOURCE_PACKAGES
+        self._packages = not ephemeral and packages.update_source() in (packages.SOURCE_PACKAGES, packages.SOURCE_RELEASES)
+        #: The built packages come from the GitHub releases, not from a folder.
+        self._releases = self._packages and packages.update_source() == packages.SOURCE_RELEASES
         self._workspace_root = workspace_root
         self._workspace_label = workspace_label
         self._logFilePath = str(log_file_path) if log_file_path else ""
@@ -373,7 +375,9 @@ class UpdaterBridge(QObject):
 
     def _t(self, key: str, **kwargs: object) -> str:
         """Python-side translation helper; QML calls the no-keyword Slot."""
-        if self._packages and f"pkg_ui_{key}" in i18n.TRANSLATIONS["en"]:
+        if self._releases and f"rel_ui_{key}" in i18n.TRANSLATIONS["en"]:
+            key = f"rel_ui_{key}"
+        elif self._packages and f"pkg_ui_{key}" in i18n.TRANSLATIONS["en"]:
             key = f"pkg_ui_{key}"
         return i18n.t(self._lang, key, **kwargs)
 
@@ -449,6 +453,9 @@ class UpdaterBridge(QObject):
     def openSelectedGithub(self) -> None:
         if not self._selected:
             return
+        if self._releases:
+            webbrowser.open(f"https://github.com/{GITHUB_OWNER}/{self._selected}/releases")
+            return
         if self._packages:
             root = packages.packages_root()
             releases = packages.releases_of(root, self._selected) if root is not None else []
@@ -459,6 +466,8 @@ class UpdaterBridge(QObject):
 
     def _package_rows(self, read_releases: bool) -> tuple[list[LocalStatus], dict[str, RemoteStatus], tuple[str, ...]]:
         """The rows of the window from the install folder and, with `read_releases`, from the folder of releases."""
+        if self._releases:
+            return self._release_rows(read_releases)
         root = packages.packages_root()
         available: dict = {}
         errors: tuple[str, ...] = ()
@@ -484,6 +493,37 @@ class UpdaterBridge(QObject):
                 newest = available.get(name)
                 remotes[name] = RemoteStatus(entry=entry, version=Version.from_string(newest[0].version) if newest else None)
         return rows, remotes, errors
+
+    def _release_rows(self, read_releases: bool) -> tuple[list[LocalStatus], dict[str, RemoteStatus], tuple[str, ...]]:
+        """The rows of the source `releases`: the installed programs and, with `read_releases`, the projects GitHub lists and the latest release of the installed ones."""
+        entries = {name: packages.entry_for(None, name) for name in packages.installed_names(self._workspace_root)}
+        errors: list[str] = []
+        remotes: dict[str, RemoteStatus] = {}
+        if read_releases:
+            try:
+                for status in discover_remote_projects().projects:
+                    entries[status.entry.name] = status.entry
+            except RuntimeError as exc:
+                errors.append(self._t("inst_remote_unavailable", error=str(exc)))
+        rows: list[LocalStatus] = []
+        for name, entry in sorted(entries.items()):
+            if not self._allowed(name):
+                continue
+            current = packages.installed(self._workspace_root, name)
+            rows.append(LocalStatus(
+                entry=entry,
+                path=self._workspace_root / name,
+                installed=current is not None,
+                version=Version.from_string(current.version) if current else None,
+            ))
+            if read_releases and current is not None:
+                try:
+                    newest = release_download.latest_version(name)
+                except InstallError as exc:
+                    errors.append(localize(self._lang, exc.args[0] if exc.args else exc))
+                    continue
+                remotes[name] = RemoteStatus(entry=entry, version=Version.from_string(newest) if newest else None)
+        return rows, remotes, tuple(errors)
 
     # -- Actual updater operations --------------------------------------
     @Slot(bool)
@@ -577,6 +617,8 @@ class UpdaterBridge(QObject):
 
     def _run_action(self, entry, known: dict, skip_build: bool, report) -> list:   # noqa: ANN001 - ProjectEntry, ProgressCallback
         """One install or update, from the source in force. A release comes built, so there is no build step to skip."""
+        if self._releases:
+            return [release_download.install(entry.name, self._workspace_root, progress=report)]
         if self._packages:
             return [packages.install(entry.name, packages.packages_root(), self._workspace_root, progress=report)]
         return install_with_dependencies(entry, self._workspace_root, known, build=not skip_build, progress=report)
@@ -593,12 +635,15 @@ class UpdaterBridge(QObject):
         name = selected.entry.name
         if self._packages:
             try:
-                release = packages.find_release(packages.packages_root(), name)
-                files = packages.check_release(release)
+                if self._releases:
+                    version, files = release_download.check(name)
+                else:
+                    release = packages.find_release(packages.packages_root(), name)
+                    version, files = release.version, packages.check_release(release)
             except (InstallError, OSError) as exc:
                 reason = localize(self._lang, exc.args[0] if exc.args else exc)
                 return [self._t("log_preview_failed", name=name, reason=reason)]
-            return [self._t("pkg_preview_result", name=name, version=release.version, count=len(files), installed=str(selected.version))]
+            return [self._t("pkg_preview_result", name=name, version=version, count=len(files), installed=str(selected.version))]
         try:
             preview = preview_update(selected.entry, self._workspace_root)
         except InstallError as exc:

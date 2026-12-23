@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -145,30 +144,16 @@ def test_another_repository_or_host_is_not_the_same():
         assert install._normalized_remote(other) != official
 
 
-def _fake_journal(monkeypatch, healthy: bool):
-    class FakeJournal:
-        def __init__(self, _path):
-            pass
-
-        def begin(self, *_a, **_k):
-            return SimpleNamespace(promotion_id="p1")
-
-        def advance(self, *_a):
-            pass
-
-        def complete(self, *_a):
-            pass
-
-    monkeypatch.setattr(install, "_HAS_DURABLE_JOURNAL", True, raising=False)
-    monkeypatch.setattr(install, "PromotionJournal", FakeJournal, raising=False)
-    monkeypatch.setattr(install, "PromotionPhase", SimpleNamespace(BACKED_UP=1, PROMOTED=2), raising=False)
-    monkeypatch.setattr(install, "_check_service_health", lambda _url: (healthy, "reason"), raising=False)
+def _fake_service(monkeypatch, after: str | None):
+    """A service that answers before the update and then says `after` (None: it still answers)."""
+    monkeypatch.setattr(install.rollback, "answers", lambda _url, timeout=0: None)
+    monkeypatch.setattr(install.rollback, "wait_for_service", lambda _url, limit=None: after)
 
 
 def test_a_failed_health_check_puts_the_previous_installation_back(tmp_path: Path, monkeypatch):
     remote, _seed, local = _remote_and_checkout(tmp_path)
     monkeypatch.setattr(install, "github_repo_url", lambda _entry: str(remote))
-    _fake_journal(monkeypatch, healthy=False)
+    _fake_service(monkeypatch, after="HTTP 503")
     with_health = ProjectEntry(entry().name, "python", "pyproject.toml", r"(\d+)\.(\d+)\.(\d+)", service_port=18999, service_health_path="/health")
 
     result = clone_or_pull(with_health, tmp_path)

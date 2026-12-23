@@ -22,7 +22,8 @@ installed one is never installed unless it is asked for by number and the downgr
 
 Settings (`~/.eh3d_updater_settings.json`), each with an environment variable that wins over it:
 
-* `update_source` (`EH3D_UPDATER_UPDATE_SOURCE`): `packages` (the default) or `github` (the git
+* `update_source` (`EH3D_UPDATER_UPDATE_SOURCE`): `packages` (the default), `releases` (the packages of
+  the GitHub releases, with the same checks) or `github` (the git
   checkouts, from GitHub or from the mirror of `source_base_url`). When it is not set and a mirror is
   set, the git checkouts are used, as before.
 * `packages_root` (`EH3D_UPDATER_PACKAGES_ROOT`): the folder of releases. By default the folder that
@@ -33,6 +34,8 @@ Settings (`~/.eh3d_updater_settings.json`), each with an environment variable th
   default those of this computer.
 * `packages_max_unpacked_mb`: the largest size one release may unpack to (4096 by default).
 * `release_signers_file`: another allowed-signers file, when the release key changes.
+
+Before a release takes the place of the version in use it is tried (rollback.py): one that does not start is kept in `<project>/.failed/` and the version in use stays.
 """
 from __future__ import annotations
 
@@ -51,6 +54,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
+from . import rollback
 from .install import InstallError, InstallResult, ProgressCallback, workspace_lock
 from .messages import coded
 from .project_manifest import MANIFEST_FILE, parse_manifest
@@ -60,7 +64,11 @@ from .signature import RELEASE_ALLOWED_SIGNERS
 
 SOURCE_PACKAGES = "packages"
 SOURCE_GITHUB = "github"
-SOURCES = (SOURCE_PACKAGES, SOURCE_GITHUB)
+#: The built packages of the GitHub releases (release_download.py): installed and checked as those of a folder.
+SOURCE_RELEASES = "releases"
+SOURCES = (SOURCE_PACKAGES, SOURCE_RELEASES, SOURCE_GITHUB)
+#: Where a release that does not start is kept, inside the folder of its project.
+FAILED_FOLDER = ".failed"
 
 RECORD_FILE = "eh3d-release.json"
 RECORD_SIG_FILE = RECORD_FILE + ".sig"
@@ -89,7 +97,7 @@ def _setting(env: str, key: str) -> str:
 
 
 def update_source() -> str:
-    """`packages` (the default) or `github`. A value that is not one of the two is `packages`: nothing is then taken from the network."""
+    """`packages` (the default), `releases` or `github`. A value that is none of the three is `packages`: nothing is then taken from the network."""
     chosen = _setting("EH3D_UPDATER_UPDATE_SOURCE", "update_source").lower()
     if chosen:
         return chosen if chosen in SOURCES else SOURCE_PACKAGES
@@ -521,6 +529,7 @@ def _install(name: str, root: Path | None, target: Path, version: str | None, al
     if (project / ".git").exists() or (target / ".git").exists():
         raise InstallError(coded("pkg_target_is_checkout", path=str(project)))
     with workspace_lock(target):
+        _heal_set_aside(project)
         current = installed(target, name)
         if current is not None:
             if version_key(release.version) == version_key(current.version):
@@ -551,6 +560,7 @@ def _install(name: str, root: Path | None, target: Path, version: str | None, al
                     shutil.move(str(download / item.name), str(content / item.name))
             for kept in (RECORD_FILE, RECORD_SIG_FILE):
                 shutil.copyfile(download / kept, content / kept)
+            _try_start(name, release.version, content, current, progress)
             destination = project / release.version
             aside = None
             if destination.exists():
@@ -577,6 +587,42 @@ def _install(name: str, root: Path | None, target: Path, version: str | None, al
                 except OSError:
                     pass
     return InstallResult(True, coded("pkg_installed", name=name, version=release.version, path=str(destination)))
+
+
+def _heal_set_aside(project: Path) -> None:
+    """A run cut between setting a kept copy aside and putting the new one in its place left that version without its folder: it gets it back."""
+    try:
+        aside = sorted(project.glob("*.old-*"))
+    except OSError:
+        return
+    for folder in aside:
+        version = folder.name.split(".old-")[0]
+        if _VERSION.match(version) and folder.is_dir() and not (project / version).exists():
+            try:
+                folder.rename(project / version)
+            except OSError:
+                pass
+
+
+def _try_start(name: str, version: str, content: Path, current: Installed | None, progress: ProgressCallback | None) -> None:
+    """Tries the unpacked release before it takes any place. One that does not start is kept aside and the version in use is left as it is."""
+    if package_arch() != host_arch():
+        _checkpoint(progress, "validation", "cp_pkg_start_none", name=name)
+        return
+    found = rollback.check_release_folder(name, version, content, current.folder if current else None)
+    if found.program is None:
+        _checkpoint(progress, "validation", "cp_pkg_start_none", name=name)
+        return
+    _checkpoint(progress, "validation", "cp_pkg_start", program=found.program)
+    if found.problem is None:
+        return
+    holder = content.parent.parent / FAILED_FOLDER
+    holder.mkdir(exist_ok=True)
+    kept = holder / f"{version}-{uuid4().hex[:8]}"
+    content.rename(kept)
+    if current is None:
+        raise InstallError(coded("pkg_start_failed_first", name=name, version=version, reason=found.problem, failed=str(kept)))
+    raise InstallError(coded("pkg_start_failed", name=name, version=version, reason=found.problem, failed=str(kept), installed=current.version))
 
 
 def restore(name: str, target: Path | None = None, *, version: str | None = None) -> InstallResult:

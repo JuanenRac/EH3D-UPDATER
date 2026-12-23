@@ -11,7 +11,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import packages, profiles
+from . import packages, profiles, release_download
 from .install import InstallError
 from .notify import send_notification
 from .settings import save_settings
@@ -32,11 +32,16 @@ def _target(args: argparse.Namespace) -> Path:
     return Path(workspace).resolve() if workspace else packages.install_dir()
 
 
+def _releases() -> bool:
+    """The source is the GitHub releases, not a folder."""
+    return packages.update_source() == packages.SOURCE_RELEASES
+
+
 def _states(args: argparse.Namespace) -> list[packages.PackageState] | None:
     """The list, cut down to the station profile; None after printing why it cannot be made."""
     try:
         profile = profiles.load_profile(getattr(args, "profile", None))
-        found = packages.overview(packages.packages_root(), _target(args))
+        found = release_download.overview(_target(args)) if _releases() else packages.overview(packages.packages_root(), _target(args))
     except ValueError as exc:
         print(str(exc), file=sys.stderr)
         return None
@@ -54,8 +59,8 @@ def status(args: argparse.Namespace) -> int:
     installed_count = sum(1 for item in found if item.installed)
     if args.json:
         print(json.dumps({
-            "source": packages.SOURCE_PACKAGES,
-            "packages_root": str(packages.packages_root()),
+            "source": packages.update_source(),
+            "packages_root": None if _releases() else str(packages.packages_root()),
             "install_dir": str(_target(args)),
             "projects": [{"name": item.name, "installed_version": item.installed, "release_version": item.available, "state": item.state} for item in found],
             "installed_count": installed_count,
@@ -63,7 +68,10 @@ def status(args: argparse.Namespace) -> int:
             "total": len(found),
         }, indent=2))
         return 0
-    print(f"Source: folder of releases {packages.packages_root()} (no GitHub; `source` shows how to change it)")
+    if _releases():
+        print("Source: the signed packages of the GitHub releases (`source` shows how to change it). Only installed programs are listed.")
+    else:
+        print(f"Source: folder of releases {packages.packages_root()} (no GitHub; `source` shows how to change it)")
     print(f"Install folder: {_target(args)}")
     print(f"Packages: {packages.package_arch()}")
     width = max((len(item.name) for item in found), default=7) + 2
@@ -120,26 +128,28 @@ def install_or_update(args: argparse.Namespace, *, expect_installed: bool) -> in
         return 1
     if getattr(args, "preview", False):
         try:
-            release = packages.find_release(packages.packages_root(), args.project, args.version)
-            files = packages.check_release(release)
+            if _releases():
+                version, files = release_download.check(args.project, args.version)
+                where = f"the GitHub release v{version} of {args.project}"
+            else:
+                release = packages.find_release(packages.packages_root(), args.project, args.version)
+                files = packages.check_release(release)
+                version, where = release.version, str(release.folder)
         except (InstallError, OSError) as exc:
             print(f"FAIL {exc.args[0] if exc.args else exc}", file=sys.stderr)
             return 1
-        print(f"Release:    {release.folder}")
-        print(f"Version:    {current.version if current else '-'} -> {release.version}")
+        print(f"Release:    {where}")
+        print(f"Version:    {current.version if current else '-'} -> {version}")
         print("Signature:  the signed record and every file below verify with the release key")
         for item in files:
             print(f"  {item.sha256}  {item.name}  {item.size} bytes")
         print("Nothing was changed. Run the same command without --preview to apply it.")
         return 0
-    result = packages.install(
-        args.project,
-        packages.packages_root(),
-        target,
-        version=args.version,
-        allow_downgrade=getattr(args, "allow_downgrade", False),
-        progress=lambda _phase, message: print(f"  {message}"),
-    )
+    options = {"version": args.version, "allow_downgrade": getattr(args, "allow_downgrade", False), "progress": lambda _phase, message: print(f"  {message}")}
+    if _releases():
+        result = release_download.install(args.project, target, **options)
+    else:
+        result = packages.install(args.project, packages.packages_root(), target, **options)
     print(("OK  " if result.ok else "FAIL ") + result.message)
     return 0 if result.ok else 1
 
@@ -178,7 +188,12 @@ def source(args: argparse.Namespace) -> int:
         print(f"Folder of releases: {packages.packages_root() or '(not set: give --packages-root)'}")
         print(f"Install folder:     {packages.install_dir()}")
         print(f"Packages:           {packages.package_arch()}")
-        print("`source --set github` goes back to the git checkouts of GitHub (or of the mirror of source_base_url).")
+        print("`source --set releases` takes the same signed packages from the GitHub releases; `source --set github` goes back to the git checkouts of GitHub (or of the mirror of source_base_url).")
+    elif _releases():
+        print("Source: releases (the signed packages of the GitHub releases, checked with the release key before anything is installed).")
+        print(f"Install folder:     {packages.install_dir()}")
+        print(f"Packages:           {packages.package_arch()}")
+        print("`source --set packages` installs from a folder, with no network.")
     else:
         print("Source: github (git checkouts, from GitHub or from the mirror of source_base_url).")
         print("`source --set packages` installs the signed releases of a folder, with no GitHub.")

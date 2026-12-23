@@ -9,28 +9,9 @@ requires signed commits does not see unrelated tests fail on unsigned test
 repositories. git also runs without the machine's global/system config, so
 a developer's own commit-signing or hook settings cannot change what the
 tests see."""
-import importlib.abc
-import sys
-from pathlib import Path
-
 import pytest
 
-
-class _OnlyTheSiblingSdk(importlib.abc.MetaPathFinder):
-    """The optional hydra-umc-sdk is only the one of the checkout next to this repository, which a test puts on the path itself. A copy installed in the
-    Python of this computer, perhaps an old one, must not change what the tests see: without this it turned the durable journal on in every test."""
-
-    def find_spec(self, fullname, path=None, target=None):   # noqa: ANN001, ANN201 - the protocol of importlib
-        if fullname == "hydra_umc_sdk" and not any(Path(entry).as_posix().endswith("HYDRA-UMC-SDK/clients/python/src") for entry in sys.path):
-            raise ModuleNotFoundError("hydra_umc_sdk is hidden from the tests unless the sibling checkout is on the path", name=fullname)
-        return None
-
-
-for _name in [name for name in sys.modules if name.split(".")[0] == "hydra_umc_sdk"]:
-    del sys.modules[_name]
-sys.meta_path.insert(0, _OnlyTheSiblingSdk())
-
-from eh3d_updater import github_client, settings  # noqa: E402
+from eh3d_updater import github_client, settings
 
 
 @pytest.fixture(autouse=True)
