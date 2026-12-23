@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A copy set aside goes back when the new one cannot take its place:** reinstalling a version that is kept from before moved the old copy aside first, and if the new one then could not be put there the version was no longer offered by `restore-backup`.
+
+### Added
+
+- **The strict signature policies tried from the command line to the disk, with keys the tests make:** `signature --set require` and `release`, install, update, an unsigned, foreign-signed or broken candidate that leaves the version in use as it was, and `restore-backup`; and an update from the folder of releases that fails at each of its steps. 9 new tests. The default policy does not change.
+
 ### Changed
 
 - The README now starts with the name and e-mail of the author.

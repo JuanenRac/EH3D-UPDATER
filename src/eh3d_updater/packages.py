@@ -552,10 +552,18 @@ def _install(name: str, root: Path | None, target: Path, version: str | None, al
             for kept in (RECORD_FILE, RECORD_SIG_FILE):
                 shutil.copyfile(download / kept, content / kept)
             destination = project / release.version
+            aside = None
             if destination.exists():
                 # an earlier copy of the same version (after going back and forth) is set aside, never deleted
-                destination.rename(project / f"{release.version}.old-{uuid4().hex[:8]}")
-            content.rename(destination)
+                aside = project / f"{release.version}.old-{uuid4().hex[:8]}"
+                destination.rename(aside)
+            try:
+                content.rename(destination)
+            except OSError:
+                # the new copy did not take its place: the earlier one goes back, so it can still be restored
+                if aside is not None:
+                    aside.rename(destination)
+                raise
             previous = [item for item in (current.previous if current else ()) if item != release.version]
             if current is not None:
                 previous = [item for item in previous if item != current.version] + [current.version]
