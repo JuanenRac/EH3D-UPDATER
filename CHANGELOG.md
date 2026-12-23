@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.1.4] - A copy set aside goes back when an install fails, and strict signature policies tried end to end
+
 ### Fixed
 
 - **A copy set aside goes back when the new one cannot take its place:** reinstalling a version that is kept from before moved the old copy aside first, and if the new one then could not be put there the version was no longer offered by `restore-backup`.
