@@ -2,7 +2,7 @@
 
 This register is the single source of the state of each capability: `STATUS.md` and the README files cite it and never state a state that it does not. A state is one of `planned`, `prototype`, `implemented` and `validated`. `validated` means that a person has run the capability on a real machine and the evidence of the manifest says `bench` or `field`; nothing here is validated, because it has never installed or updated a project from the real GitHub: everything is tried with a fake GitHub and local repositories.
 
-The register has 44 requirements: 39 implemented, 0 prototype, 5 planned and 0 validated. By progress: 39 done, 0 partial, 0 pending and 5 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
+The register has 45 requirements: 40 implemented, 0 prototype, 5 planned and 0 validated. By progress: 40 done, 0 partial, 0 pending and 5 blocked. High coverage is not proof of correctness, so each row says how it is checked: the test that names it, and what it shows.
 
 ## How to read the register
 
@@ -93,3 +93,4 @@ The check is `tests/test_requirements.py`: it reads this table, finds each test 
 | EUPD-042 | An update keeps the earlier version, and it can be put back in use. | implemented | done | simulator | `test_packages::test_an_update_keeps_the_earlier_version_and_it_can_be_restored` | - |
 | EUPD-043 | With a folder of releases as the source, nothing asks GitHub. | implemented | done | simulator | `test_packages::test_the_command_line_asks_github_nothing_when_the_source_is_a_folder` | - |
 | EUPD-044 | A release of the suite, signed with the real release key, is installed from its folder on a real computer and the program starts. | planned | blocked | none | `planned:real_releases::a_release_of_the_suite_is_installed_and_starts` | Needs a person who installs it and runs the program. |
+| EUPD-045 | An Android app of a release is installed only when the certificate it declares is the one of the releases, unless the requirement is switched off. | implemented | done | simulator | `test_apk_certificate::test_only_the_certificate_of_the_releases_is_installed` | Apps made by the test; the signature itself is checked by the phone. |

@@ -54,7 +54,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
-from . import rollback
+from . import apk_certificate, rollback
 from .install import InstallError, InstallResult, ProgressCallback, workspace_lock
 from .messages import coded
 from .project_manifest import MANIFEST_FILE, parse_manifest
@@ -378,6 +378,10 @@ def fetch_file(release: Release, item: RecordFile, staging: Path) -> Path:
             raise InstallError(coded("pkg_bad_signature", file=str(source)))
     elif _needs_own_signature(item.name):
         raise InstallError(coded("pkg_file_missing", file=str(signature)))
+    if item.name.lower().endswith(".apk"):
+        found = apk_certificate.problem(copy)
+        if found is not None:
+            raise InstallError(coded("pkg_apk_certificate", file=str(source), found=found))
     return copy
 
 
