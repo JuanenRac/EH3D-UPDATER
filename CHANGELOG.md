@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.1.5] - A new version that does not start goes back, and signed releases can be taken from GitHub
+
 ### Added
 
 - **A new version that does not start does not stay:** a package is started (a short command of the program, with empty folders of its own and a time limit) before it takes its place; when it fails, the version in use stays and the new one is kept in `.failed/`. A git checkout is checked with the commands of the setting `start_checks` and the previous folder is put back, also after a run that was cut. Settings: `start_check`, `start_timeout_seconds` (60) and `start_checks`. Projects with no known check and packages of another system are not started. The built-in commands have been run against built Windows packages; on Linux and macOS they have not.
