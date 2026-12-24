@@ -123,3 +123,12 @@ def test_a_run_that_cannot_write_exits_with_1_before_any_window_opens(monkeypatc
     assert code == 1
     assert existing.read_bytes() == b"keep"
     assert "give --replace" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("argv", [["status"], ["--offline"], ["--cl", "status"]])
+def test_arguments_without_cli_are_a_usage_error_and_open_no_window(monkeypatch, capsys, argv):
+    monkeypatch.setattr(main_module.sys, "argv", ["eh3d-updater", *argv])
+    with pytest.raises(SystemExit) as stop:
+        main_module.main()
+    assert stop.value.code == 2
+    assert "unexpected argument" in capsys.readouterr().err
