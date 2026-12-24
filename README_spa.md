@@ -24,7 +24,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**Comprobación de honestidad - lo que se ejecuta hoy:** una línea de comandos y una ventana Qt Quick que encuentran los repositorios EH3D por sus manifiestos `eh3d.project.json`, comparan cada copia local con GitHub e instalan o actualizan de uno en uno tras una confirmación. La actualización se clona, se fusiona sin forzar y se construye y comprueba antes en un clon de preparación, y la instalación anterior se guarda como copia de seguridad. Es el actualizador de los otros ecosistemas de la familia con los nombres de EH3D, con 862 pruebas que se ejecutan en un ordenador con un GitHub simulado y repositorios locales. Todavía no se ha usado para trabajo real y nunca ha instalado ni actualizado un proyecto desde el GitHub real.
+**Comprobación de honestidad - lo que se ejecuta hoy:** una línea de comandos y una ventana Qt Quick que encuentran los repositorios EH3D por sus manifiestos `eh3d.project.json`, comparan cada copia local con GitHub e instalan o actualizan de uno en uno tras una confirmación. La actualización se clona, se fusiona sin forzar y se construye y comprueba antes en un clon de preparación, y la instalación anterior se guarda como copia de seguridad. Es el actualizador de los otros ecosistemas de la familia con los nombres de EH3D, con 887 pruebas que se ejecutan en un ordenador con un GitHub simulado y repositorios locales. Todavía no se ha usado para trabajo real y nunca ha instalado ni actualizado un proyecto desde el GitHub real.
 
 ---
 
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | Versión | `0.1.5` |
 | Madurez | Funcional |
-| Pruebas | 862 |
+| Pruebas | 887 |
 | Pila tecnológica | Python 3.10+ / PySide6 / Qt Quick |
 | En hardware real | No aplica: se ejecuta en el PC de la persona que lo usa |
 
@@ -51,7 +51,7 @@ Cada línea es una parte de este repositorio y la luz dice hasta dónde llega ho
 | Área | Estado | Qué significa aquí |
 |---|---|---|
 | Software | 🟡 | Una línea de comandos y una ventana Qt Quick encuentran los repositorios EH3D por sus manifiestos, los comparan con GitHub e instalan o actualizan de uno en uno, con un clon de preparación y una copia de la instalación anterior. |
-| Pruebas | 🟡 | Pasan 862 pruebas (`pytest`), con un GitHub simulado y repositorios locales (sin red); algunas se omiten cuando falta un repositorio vecino que necesitan. Una campaña con semilla fija hace fallar un comando de una actualización en un paso elegido, de dos maneras, y comprueba que la instalación nunca queda a medias y que la siguiente ejecución termina la actualización. |
+| Pruebas | 🟡 | Pasan 887 pruebas (`pytest`), con un GitHub simulado y repositorios locales (sin red); algunas se omiten cuando falta un repositorio vecino que necesitan. Una campaña con semilla fija hace fallar un comando de una actualización en un paso elegido, de dos maneras, y comprueba que la instalación nunca queda a medias y que la siguiente ejecución termina la actualización. |
 | Descubrimiento | 🟡 | Los repositorios públicos son solo candidatos: un proyecto entra en el ecosistema cuando su `eh3d.project.json` de la raíz valida y dice `EH3D`; probado con un listado simulado, no ejecutado contra el GitHub real. |
 | Uso real | 🟠 | Todavía no se ha usado para trabajo real y nunca ha instalado ni actualizado un proyecto desde el GitHub real; solo existen unos pocos repositorios EH3D para instalar. |
 | Interfaz | 🟡 | La ventana funciona en ocho idiomas y su puente de Python está cubierto por pruebas; la línea de comandos solo necesita la biblioteca estándar. |
@@ -102,6 +102,8 @@ eh3d-updater --cli source --set github
 | `packages_install_dir` / `EH3D_UPDATER_PACKAGES_DIR` | `~/EH3D-Apps` | dónde se instalan las releases |
 | `packages_arch` / `EH3D_UPDATER_PACKAGES_ARCH` | el sistema de este ordenador | los paquetes que se cogen (por ejemplo `linux-aarch64`) |
 | `packages_max_unpacked_mb` | 4096 | tamaño máximo al descomprimir una release, en MB |
+| `require_apk_certificate` / `EH3D_UPDATER_REQUIRE_APK_CERTIFICATE` | activado | una app de Android de una release solo se instala cuando el certificado que declara es el de las releases; solo un no claro (0, false, no, off) lo desactiva. La firma en sí la comprueba el teléfono |
+| `apk_certificate_sha256` / `EH3D_UPDATER_APK_CERTIFICATE_SHA256` | el certificado de las releases | otra huella SHA-256 que exigir, para el día en que cambie la clave |
 | `download_timeout_s` | 1800 | con `releases`, segundos que puede tardar un fichero |
 | `start_check` / `EH3D_UPDATER_START_CHECK` | activada | `false` u `off` apaga la comprobación de arranque |
 | `start_timeout_seconds` / `EH3D_UPDATER_START_TIMEOUT` | 60 | cuánto puede tardar un arranque, o un servicio que respondía antes de actualizar; más de 0 y menos de 3600 |
@@ -200,7 +202,7 @@ Para sacar una captura de la ventana sin abrirla a mano, ejecútelo con `--shot 
 
 ## 🧪 Pruebas
 
-La suite tiene 862 pruebas que pasan (`pytest tests`), y otras diez que se omiten cuando una copia hermana que necesitan no está junto a esta. Se ejecutan con un GitHub simulado y repositorios locales, sin red, y cubren el contrato del manifiesto, el descubrimiento, la comparación de versiones y commits, la instalación y la actualización con el clon de preparación y los rechazos (cambios locales, una rama divergente, una versión menor, un manifiesto no válido, una compilación que falla), las copias de seguridad y su restauración, la cadena de evidencias, la política de firmas, los ajustes y perfiles, los mensajes y los ocho idiomas de la ventana, y el puente de Python de la ventana (sin pantalla). Una prueba también comprueba que el árbol de ficheros de cada README lista cada entrada versionada de primer nivel. El CI las ejecuta en Linux y en Windows, más `python tools/ci_validate.py` y una comprobación de sintaxis de cada fichero de Python. El CI también las ejecuta sin la ventana en Python 3.10 y 3.13, la más antigua y la más nueva que promete el paquete, y un comando que falla nombra su fichero de registro completo.
+La suite tiene 887 pruebas que pasan (`pytest tests`), y otras diez que se omiten cuando una copia hermana que necesitan no está junto a esta. Se ejecutan con un GitHub simulado y repositorios locales, sin red, y cubren el contrato del manifiesto, el descubrimiento, la comparación de versiones y commits, la instalación y la actualización con el clon de preparación y los rechazos (cambios locales, una rama divergente, una versión menor, un manifiesto no válido, una compilación que falla), las copias de seguridad y su restauración, la cadena de evidencias, la política de firmas, los ajustes y perfiles, los mensajes y los ocho idiomas de la ventana, y el puente de Python de la ventana (sin pantalla). Una prueba también comprueba que el árbol de ficheros de cada README lista cada entrada versionada de primer nivel. El CI las ejecuta en Linux y en Windows, más `python tools/ci_validate.py` y una comprobación de sintaxis de cada fichero de Python. El CI también las ejecuta sin la ventana en Python 3.10 y 3.13, la más antigua y la más nueva que promete el paquete, y un comando que falla nombra su fichero de registro completo.
 
 ## 🏗️ Compilación y publicación
 

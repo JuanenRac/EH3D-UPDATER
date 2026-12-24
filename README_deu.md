@@ -24,7 +24,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**Ehrlichkeitscheck - was heute tatsächlich läuft:** eine Kommandozeile und ein Qt-Quick-Fenster, die die EH3D-Repositories über ihre `eh3d.project.json`-Manifeste finden, jeden lokalen Checkout mit GitHub vergleichen und nach einer Bestätigung eines nach dem anderen installieren oder aktualisieren. Das Update wird geklont, ohne Zwang zusammengeführt und zuerst in einem Staging-Klon gebaut und geprüft, und die vorherige Installation bleibt als Sicherung erhalten. Es ist der Updater der anderen Ökosysteme der Familie mit den Namen von EH3D, mit 862 Tests, die auf einem Computer mit einem falschen GitHub und lokalen Repositories laufen. Es wurde noch nicht für echte Arbeit verwendet und hat nie ein Projekt vom echten GitHub installiert oder aktualisiert.
+**Ehrlichkeitscheck - was heute tatsächlich läuft:** eine Kommandozeile und ein Qt-Quick-Fenster, die die EH3D-Repositories über ihre `eh3d.project.json`-Manifeste finden, jeden lokalen Checkout mit GitHub vergleichen und nach einer Bestätigung eines nach dem anderen installieren oder aktualisieren. Das Update wird geklont, ohne Zwang zusammengeführt und zuerst in einem Staging-Klon gebaut und geprüft, und die vorherige Installation bleibt als Sicherung erhalten. Es ist der Updater der anderen Ökosysteme der Familie mit den Namen von EH3D, mit 887 Tests, die auf einem Computer mit einem falschen GitHub und lokalen Repositories laufen. Es wurde noch nicht für echte Arbeit verwendet und hat nie ein Projekt vom echten GitHub installiert oder aktualisiert.
 
 ---
 
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | Version | `0.1.5` |
 | Reifegrad | Funktionsfähig |
-| Tests | 862 |
+| Tests | 887 |
 | Technologie-Stack | Python 3.10+ / PySide6 / Qt Quick |
 | Auf echter Hardware | Nicht zutreffend: Es läuft auf dem PC der Person, die es nutzt |
 
@@ -51,7 +51,7 @@ Jede Zeile ist ein Teil dieses Repositorys, und die Ampel sagt, wie weit er heut
 | Bereich | Stand | Was das hier bedeutet |
 |---|---|---|
 | Software | 🟡 | Eine Kommandozeile und ein Qt-Quick-Fenster finden die EH3D-Repositories über ihre Manifeste, vergleichen sie mit GitHub und installieren oder aktualisieren eines nach dem anderen, mit einem Staging-Klon und einer Sicherung der vorherigen Installation. |
-| Tests | 🟡 | 862 Tests bestehen (`pytest`), mit einem falschen GitHub und lokalen Repositories (ohne Netz); einige werden übersprungen, wenn ein dafür nötiger Nachbar-Checkout fehlt. Eine Kampagne mit festem Startwert lässt einen Befehl einer Aktualisierung an einem gewählten Schritt auf zwei Arten scheitern und prüft, dass die Installation nie halb aktualisiert bleibt und der nächste Lauf die Aktualisierung abschließt. |
+| Tests | 🟡 | 887 Tests bestehen (`pytest`), mit einem falschen GitHub und lokalen Repositories (ohne Netz); einige werden übersprungen, wenn ein dafür nötiger Nachbar-Checkout fehlt. Eine Kampagne mit festem Startwert lässt einen Befehl einer Aktualisierung an einem gewählten Schritt auf zwei Arten scheitern und prüft, dass die Installation nie halb aktualisiert bleibt und der nächste Lauf die Aktualisierung abschließt. |
 | Erkennung | 🟡 | Öffentliche Repositories sind nur Kandidaten: Ein Projekt gehört zum Ökosystem, wenn sein `eh3d.project.json` im Wurzelverzeichnis gültig ist und `EH3D` sagt; gegen eine falsche Liste getestet, nicht gegen das echte GitHub. |
 | Echter Einsatz | 🟠 | Es wurde noch nicht für echte Arbeit verwendet und hat nie ein Projekt vom echten GitHub installiert oder aktualisiert; es gibt nur wenige EH3D-Repositories zum Installieren. |
 | Oberfläche | 🟡 | Das Fenster arbeitet in acht Sprachen, und seine Python-Brücke ist von Tests abgedeckt; die Kommandozeile braucht nur die Standardbibliothek. |
@@ -102,6 +102,8 @@ eh3d-updater --cli source --set github
 | `packages_install_dir` / `EH3D_UPDATER_PACKAGES_DIR` | `~/EH3D-Apps` | wohin die Releases installiert werden |
 | `packages_arch` / `EH3D_UPDATER_PACKAGES_ARCH` | das System dieses Rechners | welche Pakete genommen werden (zum Beispiel `linux-aarch64`) |
 | `packages_max_unpacked_mb` | 4096 | größte entpackte Größe eines Releases in MB |
+| `require_apk_certificate` / `EH3D_UPDATER_REQUIRE_APK_CERTIFICATE` | an | eine Android-App eines Releases wird nur installiert, wenn das Zertifikat, das sie angibt, das der Releases ist; nur ein klares Nein (0, false, no, off) schaltet das ab. Die Signatur selbst prüft das Telefon |
+| `apk_certificate_sha256` / `EH3D_UPDATER_APK_CERTIFICATE_SHA256` | das Zertifikat der Releases | ein anderer SHA-256-Fingerabdruck, der verlangt wird, für den Tag, an dem sich der Schlüssel ändert |
 | `download_timeout_s` | 1800 | bei `releases`: Sekunden, die eine Datei dauern darf |
 | `start_check` / `EH3D_UPDATER_START_CHECK` | an | `false` oder `off` schaltet die Startprüfung aus |
 | `start_timeout_seconds` / `EH3D_UPDATER_START_TIMEOUT` | 60 | wie lange ein Start oder ein Dienst, der vor dem Update antwortete, dauern darf; über 0 und unter 3600 |
@@ -200,7 +202,7 @@ Um ein Bild des Fensters aufzunehmen, ohne es von Hand zu öffnen, starten Sie e
 
 ## 🧪 Tests
 
-Die Suite hat 862 Tests, die bestehen (`pytest tests`), und zehn weitere, die übersprungen werden, wenn ein dafür nötiger Nachbar-Checkout nicht neben diesem liegt. Sie laufen mit einem falschen GitHub und lokalen Repositories ohne Netz und decken den Manifestvertrag, die Erkennung, den Versions- und Commit-Vergleich, Installation und Update mit dem Staging-Klon und die Abweisungen (lokale Änderungen, abgewichener Branch, niedrigere Version, ungültiges Manifest, fehlschlagender Build), Sicherungen und Wiederherstellung, die Nachweiskette, die Signaturrichtlinie, Einstellungen und Profile, die Meldungen und die acht Sprachen des Fensters sowie die Python-Brücke des Fensters (offscreen) ab. Ein Test prüft außerdem, dass der Dateibaum jedes READMEs jeden versionierten Eintrag der ersten Ebene auflistet. Die CI führt sie unter Linux und Windows aus, dazu `python tools/ci_validate.py` und eine Syntaxprüfung jeder Python-Datei. Die CI führt sie außerdem ohne das Fenster unter Python 3.10 und 3.13 aus, der ältesten und der neuesten Version, die das Paket verspricht, und ein fehlgeschlagener Befehl nennt seine vollständige Protokolldatei.
+Die Suite hat 887 Tests, die bestehen (`pytest tests`), und zehn weitere, die übersprungen werden, wenn ein dafür nötiger Nachbar-Checkout nicht neben diesem liegt. Sie laufen mit einem falschen GitHub und lokalen Repositories ohne Netz und decken den Manifestvertrag, die Erkennung, den Versions- und Commit-Vergleich, Installation und Update mit dem Staging-Klon und die Abweisungen (lokale Änderungen, abgewichener Branch, niedrigere Version, ungültiges Manifest, fehlschlagender Build), Sicherungen und Wiederherstellung, die Nachweiskette, die Signaturrichtlinie, Einstellungen und Profile, die Meldungen und die acht Sprachen des Fensters sowie die Python-Brücke des Fensters (offscreen) ab. Ein Test prüft außerdem, dass der Dateibaum jedes READMEs jeden versionierten Eintrag der ersten Ebene auflistet. Die CI führt sie unter Linux und Windows aus, dazu `python tools/ci_validate.py` und eine Syntaxprüfung jeder Python-Datei. Die CI führt sie außerdem ohne das Fenster unter Python 3.10 und 3.13 aus, der ältesten und der neuesten Version, die das Paket verspricht, und ein fehlgeschlagener Befehl nennt seine vollständige Protokolldatei.
 
 ## 🏗️ Build und Veröffentlichung
 

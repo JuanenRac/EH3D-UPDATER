@@ -6,7 +6,7 @@ EH3D-UPDATER works on a computer. By default it installs and updates from a fold
 
 ## Capabilities
 
-The official state of each capability is in `REQUIREMENTS.md`. The register has 44 requirements: 39 implemented, 0 prototype, 5 planned and 0 validated. By progress: 39 done, 0 partial, 0 pending and 5 blocked. This page never states a state that `REQUIREMENTS.md` does not.
+The official state of each capability is in `REQUIREMENTS.md`. The register has 45 requirements: 40 implemented, 0 prototype, 5 planned and 0 validated. By progress: 40 done, 0 partial, 0 pending and 5 blocked. This page never states a state that `REQUIREMENTS.md` does not.
 
 ## Open questions
 

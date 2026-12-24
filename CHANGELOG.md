@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Security
+
+- **An Android app of a release is installed only when it names the certificate of the releases:** the certificate that the APK Signing Block declares (schemes v2, v3 and v3.1) must be the one of the published apps of EH3D; another certificate, or none that can be read, installs nothing and keeps the installed version. On by default: `require_apk_certificate` / `EH3D_UPDATER_REQUIRE_APK_CERTIFICATE` turns it off and `apk_certificate_sha256` / `EH3D_UPDATER_APK_CERTIFICATE_SHA256` names another certificate. The signature itself is checked by the phone, not by this tool. The published app 0.3.0 declares the certificate asked for; not tried on a phone.
+
 ## [0.1.5] - A new version that does not start goes back, and signed releases can be taken from GitHub
 
 ### Added
