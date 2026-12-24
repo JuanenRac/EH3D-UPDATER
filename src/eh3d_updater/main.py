@@ -648,6 +648,13 @@ def main() -> int:
     if shot.wants_picture(sys.argv[1:]):
         return take_picture(sys.argv[1:])
     if "--cli" not in sys.argv:
+        extra = sys.argv[1:]
+        if extra:
+            # the window takes no argument: opening it and dropping them would hide a mistake
+            parser = build_parser()
+            if {"-h", "--help", "--version"} & set(extra):
+                parser.parse_args(extra)
+            parser.error(f"unexpected argument: {extra[0]} (the window takes none; put --cli before a command)")
         try:
             from .qt_gui import launch_qt_gui
         except ImportError:
