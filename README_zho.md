@@ -28,7 +28,7 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-> **安全（safety）与信息安全现状：** 它会替换你机器上的文件并运行所安装内容的构建检查，所以只在明确确认之后才这样做，绝不会覆盖有本地修改的检出，并把每次尝试记录在不含机密的证据日志中。只有当你选择该策略时才会检查提交的签名；它不是安全系统（safety），也不控制任何机床。
+> **安全（safety）与信息安全现状：** 它会替换你机器上的文件并运行所安装内容的构建检查，所以只在明确确认之后才这样做，绝不会覆盖有本地修改的检出，并把每次尝试记录在不含机密的证据日志中。只有当你选择该策略时才会检查提交的签名；它不是安全系统（safety），也不控制任何机器。
 
 ## 📋 速览
 
@@ -275,7 +275,7 @@ README 和文本提供英语、西班牙语、法语、意大利语、德语、�
 
 ## 🔗 相关项目
 
-* [EH3D-COMMON](https://github.com/JuanenRac/EH3D-COMMON)：项目容器和机床类型；可用本工具安装
+* [EH3D-COMMON](https://github.com/JuanenRac/EH3D-COMMON)：项目容器和机器类型；可用本工具安装
 * [EH3D-CORE-LIBS](https://github.com/JuanenRac/EH3D-CORE-LIBS)：Gerber、Excellon 和 G 代码的读取库；可用本工具安装
 * [ELECTRO-HOBBY-3D-UPDATER](https://github.com/JuanenRac/ELECTRO-HOBBY-3D-UPDATER)：位于四个生态系统之上的更新器，会把工作分派给本工具
 * [URTC-UPDATER](https://github.com/JuanenRac/URTC-UPDATER)：URTC 的更新器，本工具的设计取自它
