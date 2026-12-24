@@ -11,6 +11,7 @@ All notable changes to this project are documented here.
 
 ### Changed
 
+- **The workflows are checked by zizmor, as advice:** `.github/workflows/zizmor.yml` calls the shared reusable workflow, pinned by its full commit; only a finding of high severity fails the run, and everything from low severity up is listed in the summary of the run.
 - **No optional dependency on `hydra-umc-sdk`:** the journal of an interrupted update is part of this package and the `durable-journal` extra is gone. An entry written by the journal of the SDK is no longer read.
 - **The health check of a project is asked only when its service answered before the update**, so a service that was not running no longer makes an update go back.
 
