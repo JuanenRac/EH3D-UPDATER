@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.1.6] - Fixes and improvements
+
 ### Fixed
 
 - **Arguments without `--cli` are a usage error (fix, changes behaviour):** `eh3d-updater status` opened the window and ignored the words. It now says which one is unexpected and ends with 2; `--help` and `--version` answer without `--cli`.
