@@ -56,8 +56,10 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
+          set -o pipefail
           python -m pip install ".[dev,gui]"
-          PYTHONPATH=src python -m pytest tests -q
+          PYTHONPATH=src python -m pytest tests -q | tee "$RUNNER_TEMP/pytest.log"
+          python -I tools/check_test_count.py "$RUNNER_TEMP/pytest.log"
       - name: The change has a line in the CHANGELOG
         if: ${{ github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'no-changelog') }}
         env:

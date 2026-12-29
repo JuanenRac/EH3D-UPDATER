@@ -4,6 +4,10 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Fixed
+
+- The number of tests in the eight READMEs, passed and skipped, was behind the code; the CI now compares it with what pytest reports.
+
 ## [0.1.6] - Fixes and improvements
 
 ### Fixed
