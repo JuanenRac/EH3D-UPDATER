@@ -122,6 +122,14 @@ EH3D-UPDATER est le moyen d'obtenir la suite et de la garder à jour. ELECTRO-HO
 
 Comment les parties de ce dépôt s'articulent : qui l'utilise, ce qu'il contient et de quoi il dépend. L'image est dessinée à partir de `docs/architecture.json` et vérifiée par rapport au code.
 
+## 🖼️ Captures d'écran
+
+<p align="center">
+  <img src="images/screens/eh3d-updater-01-window.png" alt="la fenêtre avec un espace de travail d'exemple" width="100%">
+</p>
+
+<p align="center"><em>La fenêtre avec un espace de travail d'exemple de douze manifestes de projet, sans interroger GitHub. L'image a été écrite par le mode image (`--shot`) du programme.</em></p>
+
 ## ✨ Fonctionnalités
 
 * **Le manifeste décide :** la découverte, le nom, la version, la commande de compilation et les notes viennent du `eh3d.project.json` propre au dépôt ; un candidat dont le manifeste est invalide, ou dont la version est inférieure à celle installée, est refusé avant que rien ne soit touché.

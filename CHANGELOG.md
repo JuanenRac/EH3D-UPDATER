@@ -12,6 +12,10 @@ All notable changes to this project are documented here.
 
 - The number of tests in the eight READMEs, passed and skipped, was behind the code; the CI now compares it with what pytest reports.
 
+### Added
+
+- **A picture of the window in the README**, in the eight languages, written by the picture mode (`--shot`) of the program.
+
 ## [0.1.6] - Fixes and improvements
 
 ### Fixed

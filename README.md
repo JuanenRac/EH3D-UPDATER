@@ -122,6 +122,14 @@ EH3D-UPDATER is the way to get the suite and keep it current. ELECTRO-HOBBY-3D-U
 
 How the parts of this repository fit together: who uses it, what it holds and what it depends on. The picture is drawn from `docs/architecture.json` and checked against the code.
 
+## 🖼️ Screenshots
+
+<p align="center">
+  <img src="images/screens/eh3d-updater-01-window.png" alt="the window with a sample workspace" width="100%">
+</p>
+
+<p align="center"><em>The window with a sample workspace of twelve project manifests, without asking GitHub. The picture was written by the picture mode (`--shot`) of the program.</em></p>
+
 ## ✨ Features
 
 * **The manifest decides:** discovery, the name, the version, the build command and the notes all come from the repository's own `eh3d.project.json`; a candidate whose manifest is invalid, or whose version is lower than the installed one, is refused before anything is touched.
