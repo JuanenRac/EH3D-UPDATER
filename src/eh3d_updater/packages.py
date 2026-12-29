@@ -55,6 +55,7 @@ from pathlib import Path, PurePosixPath
 from uuid import uuid4
 
 from . import apk_certificate, rollback
+from .evidence import record_attempt
 from .install import InstallError, InstallResult, ProgressCallback, workspace_lock
 from .messages import coded
 from .project_manifest import MANIFEST_FILE, parse_manifest
@@ -518,12 +519,29 @@ def install(
     """Installs the newest release of `name` (or `version`) into the install folder. Never raises: a failure is a result, and what was installed stays in use."""
     root = root if root is not None else packages_root()
     target = target if target is not None else install_dir()
+    before = _version_in_use(target, name)
     try:
-        return _install(name, root, target, version, allow_downgrade, progress)
+        result = _install(name, root, target, version, allow_downgrade, progress)
     except InstallError as exc:
-        return InstallResult(False, exc.args[0] if exc.args else str(exc))
+        result = InstallResult(False, exc.args[0] if exc.args else str(exc))
     except OSError as exc:
-        return InstallResult(False, coded("pkg_copy_failed", name=name, error=str(exc)))
+        result = InstallResult(False, coded("pkg_copy_failed", name=name, error=str(exc)))
+    _note(target, name, before, result)
+    return result
+
+
+def _version_in_use(target: Path, name: str) -> str | None:
+    current = installed(target, name)
+    return current.version if current else None
+
+
+def _note(target: Path, name: str, before: str | None, result: InstallResult) -> None:
+    """One line of the evidence log (evidence.py) of the install folder for an install or a restore that changed something or
+    failed. Nothing is written when the install folder was never made, and writing never raises."""
+    after = _version_in_use(target, name)
+    if not target.is_dir() or (result.ok and before == after):
+        return
+    record_attempt(target, project=name, before={"version": before}, after={"version": after}, ok=result.ok, message=result.message)
 
 
 def _install(name: str, root: Path | None, target: Path, version: str | None, allow_downgrade: bool, progress: ProgressCallback | None) -> InstallResult:
@@ -632,6 +650,13 @@ def _try_start(name: str, version: str, content: Path, current: Installed | None
 def restore(name: str, target: Path | None = None, *, version: str | None = None) -> InstallResult:
     """Puts an earlier installed version back in use (the last one, or `version`). Asking for it is the permission to go back; the one in use is kept."""
     target = target if target is not None else install_dir()
+    before = _version_in_use(target, name)
+    result = _restore(name, target, version)
+    _note(target, name, before, result)
+    return result
+
+
+def _restore(name: str, target: Path, version: str | None) -> InstallResult:
     try:
         with workspace_lock(target):
             current = installed(target, name)

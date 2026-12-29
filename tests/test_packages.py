@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from eh3d_updater import main, packages, settings
+from eh3d_updater import evidence, main, packages, settings
 from eh3d_updater.install import InstallError
 
 pytestmark = pytest.mark.skipif(shutil.which("ssh-keygen") is None, reason="ssh-keygen is not installed")
@@ -377,3 +377,32 @@ def test_the_command_line_asks_github_nothing_when_the_source_is_a_folder(world,
     assert _cli(monkeypatch, "status") == 0
     assert _cli(monkeypatch, "install", NAME) == 0
     assert _cli(monkeypatch, "check") == 0
+
+
+def test_installs_and_restores_are_lines_of_the_evidence_log(world):
+    root, target, private = world
+    _release(root, private, "1.0.0")
+    assert packages.install(NAME).ok
+    assert packages.install(NAME).ok  # already up to date: nothing happened, no line
+    _release(root, private, "1.1.0")
+    assert packages.install(NAME).ok
+    assert packages.restore(NAME).ok
+    lines = evidence.read_attempts(target)
+    assert [(line["versionBefore"], line["versionAfter"], line["ok"]) for line in lines] == [
+        (None, "1.0.0", True), ("1.0.0", "1.1.0", True), ("1.1.0", "1.0.0", True)]
+    assert {line["project"] for line in lines} == {NAME}
+    assert evidence.verify_chain(target) == []
+
+
+def test_a_refused_release_is_written_down_and_evidence_reads_the_install_folder(world, monkeypatch, capsys):
+    root, target, private = world
+    _release(root, private, "1.0.0")
+    assert packages.install(NAME).ok
+    _release(root, private, "1.1.0", record_version="9.9.9")
+    assert not packages.install(NAME).ok
+    last = evidence.read_attempts(target)[-1]
+    assert (last["ok"], last["versionBefore"], last["versionAfter"]) == (False, "1.0.0", "1.0.0")
+    exported = target.parent / "evidence.json"
+    assert _cli(monkeypatch, "evidence", "--export", str(exported)) == 0
+    assert "Evidence chain intact." in capsys.readouterr().out
+    assert len(json.loads(exported.read_text(encoding="utf-8"))["entries"]) == 2
