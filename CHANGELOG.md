@@ -10,6 +10,7 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **The project names are visible again at the normal size of the window:** at 1500x900 the Project column of the registry had no width left and the header words ran into each other. The name column now keeps a minimum width, the three side panels narrow with the window, a narrow table drops the stack and then the maturity and shows the two versions under the name, long state texts take two lines, the panels of buttons scroll when the window is low, and panel titles shrink instead of running over. A test measures the real window at four sizes; the picture of the README is now at the normal size.
 - The number of tests in the eight READMEs, passed and skipped, was behind the code; the CI now compares it with what pytest reports.
 
 ### Added

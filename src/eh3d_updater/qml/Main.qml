@@ -36,6 +36,24 @@ ApplicationWindow {
     property color amber: "#f3ba55"
     property color red: "#ee6b80"
 
+    // The three side panels narrow with the window, so that the registry between
+    // them keeps room for its table.
+    readonly property int ecosystemPanelWidth: Math.max(215, Math.min(275, Math.round(width * 0.15)))
+    readonly property int safePanelWidth: Math.max(240, Math.min(305, Math.round(width * 0.17)))
+    readonly property int logPanelWidth: Math.max(225, Math.min(340, Math.round(width * 0.18)))
+
+    // The columns of the registry. The name is always shown; when the table is
+    // narrow the stack goes first, then the maturity, then the two versions,
+    // which move to a second line under the name.
+    readonly property int nameColumnMinimum: 150
+    readonly property int stackColumnWidth: 70
+    readonly property int maturityColumnWidth: 70
+    readonly property int versionColumnWidth: 62
+    readonly property int stateColumnWidth: 96
+    readonly property bool showStackColumn: projectList.width >= 594
+    readonly property bool showMaturityColumn: projectList.width >= 516
+    readonly property bool showVersionColumns: projectList.width >= 438
+
     function ui(key) {
         // Keeping this dependency makes all bound labels refresh when the
         // language changes, without a duplicated QML translation catalogue.
@@ -74,6 +92,37 @@ ApplicationWindow {
         radius: 16
         border.width: 1
         border.color: window.border
+    }
+
+    // A fixed column of the registry, used by the header and by the rows.
+    component ColumnText: LabelText {
+        required property int columnWidth
+        Layout.preferredWidth: columnWidth
+        Layout.minimumWidth: columnWidth
+        Layout.maximumWidth: columnWidth
+        horizontalAlignment: Text.AlignHCenter
+        color: window.textMuted
+        font.pixelSize: 10
+        elide: Text.ElideRight
+    }
+
+    component ThinScrollBar: ScrollBar {
+        id: thinBar
+        padding: 0
+        background: null
+        visible: size < 1
+        contentItem: Rectangle { implicitWidth: 5; implicitHeight: 5; radius: 3; color: thinBar.pressed ? window.cyan : "#3a6486" }
+    }
+
+    // A panel title that gets smaller, and at last is cut, in a narrow panel.
+    component PanelTitle: LabelText {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 0
+        font.pixelSize: 18
+        font.bold: true
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 12
+        elide: Text.ElideRight
     }
 
     component MetricCard: Rectangle {
@@ -461,33 +510,42 @@ ApplicationWindow {
             spacing: 14
 
             SectionPanel {
-                Layout.preferredWidth: 275
+                Layout.preferredWidth: window.ecosystemPanelWidth
                 Layout.fillHeight: true
-                ColumnLayout {
-                    anchors.fill: parent; anchors.margins: 18; spacing: 12
-                    LabelText { text: ui("local_ecosystem_title"); font.pixelSize: 18; font.bold: true }
-                    LabelText { text: ui("workspace_caption"); color: window.textMuted; font.pixelSize: 11; font.bold: true; font.letterSpacing: 1 }
-                    LabelText { text: backend.workspaceRoot; color: window.textPrimary; font.pixelSize: 11; wrapMode: Text.WrapAnywhere; Layout.fillWidth: true }
-                    GameButton { text: ui("browse_button"); Layout.fillWidth: true; accent: "#265c89"; onClicked: workspaceDialog.open() }
-                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: window.border }
-                    GameCheck {
-                        id: signatureCheck
-                        Layout.fillWidth: true
-                        text: ui("sig_require_switch")
-                        checked: backend.requireSigned
-                        enabled: !backend.signatureLocked && !backend.busy
-                        onToggled: backend.setRequireSigned(checked)
+                Flickable {
+                    id: ecosystemScroll
+                    objectName: "ecosystemScroll"
+                    anchors.fill: parent; anchors.margins: 18; clip: true
+                    contentWidth: width; contentHeight: ecosystemScrollColumn.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ThinScrollBar { parent: ecosystemScroll.parent; anchors.left: ecosystemScroll.right; anchors.leftMargin: 7; anchors.top: ecosystemScroll.top; anchors.bottom: ecosystemScroll.bottom }
+                    ColumnLayout {
+                        id: ecosystemScrollColumn
+                        width: ecosystemScroll.width; height: Math.max(ecosystemScroll.height, implicitHeight); spacing: 12
+                        PanelTitle { text: ui("local_ecosystem_title") }
+                        LabelText { text: ui("workspace_caption"); color: window.textMuted; font.pixelSize: 11; font.bold: true; font.letterSpacing: 1 }
+                        LabelText { text: backend.workspaceRoot; color: window.textPrimary; font.pixelSize: 11; wrapMode: Text.WrapAnywhere; Layout.fillWidth: true }
+                        GameButton { text: ui("browse_button"); Layout.fillWidth: true; accent: "#265c89"; onClicked: workspaceDialog.open() }
+                        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: window.border }
+                        GameCheck {
+                            id: signatureCheck
+                            Layout.fillWidth: true
+                            text: ui("sig_require_switch")
+                            checked: backend.requireSigned
+                            enabled: !backend.signatureLocked && !backend.busy
+                            onToggled: backend.setRequireSigned(checked)
+                        }
+                        LabelText {
+                            text: backend.signatureLocked ? ui("sig_locked_by_env") : (backend.requireSigned ? ui("sig_require_on_hint") : ui("sig_require_off_hint"))
+                            color: window.textMuted; font.pixelSize: 10; wrapMode: Text.WordWrap; Layout.fillWidth: true
+                        }
+                        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: window.border }
+                        MetricCard { Layout.fillWidth: true; caption: ui("metric_detected"); value: String(backend.discoveredCount); accent: window.cyan }
+                        MetricCard { Layout.fillWidth: true; caption: ui("metric_installed"); value: String(backend.installedCount); accent: window.green }
+                        MetricCard { Layout.fillWidth: true; caption: ui("metric_updates"); value: String(backend.updateCount); accent: window.amber }
+                        Item { Layout.fillHeight: true }
+                        LabelText { text: ui("local_footer"); color: window.textMuted; wrapMode: Text.WordWrap; font.pixelSize: 11; Layout.fillWidth: true }
                     }
-                    LabelText {
-                        text: backend.signatureLocked ? ui("sig_locked_by_env") : (backend.requireSigned ? ui("sig_require_on_hint") : ui("sig_require_off_hint"))
-                        color: window.textMuted; font.pixelSize: 10; wrapMode: Text.WordWrap; Layout.fillWidth: true
-                    }
-                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: window.border }
-                    MetricCard { Layout.fillWidth: true; caption: ui("metric_detected"); value: String(backend.discoveredCount); accent: window.cyan }
-                    MetricCard { Layout.fillWidth: true; caption: ui("metric_installed"); value: String(backend.installedCount); accent: window.green }
-                    MetricCard { Layout.fillWidth: true; caption: ui("metric_updates"); value: String(backend.updateCount); accent: window.amber }
-                    Item { Layout.fillHeight: true }
-                    LabelText { text: ui("local_footer"); color: window.textMuted; wrapMode: Text.WordWrap; font.pixelSize: 11; Layout.fillWidth: true }
                 }
             }
 
@@ -497,38 +555,46 @@ ApplicationWindow {
                 ColumnLayout {
                     anchors.fill: parent; anchors.margins: 18; spacing: 10
                     RowLayout { Layout.fillWidth: true
-                        LabelText { text: ui("registry_title"); font.pixelSize: 18; font.bold: true; Layout.fillWidth: true }
+                        PanelTitle { text: ui("registry_title") }
                         LabelText { text: String(backend.discoveredCount) + " " + ui("metric_detected"); color: window.cyan; font.pixelSize: 11 }
                     }
                     LabelText { text: ui("registry_hint"); color: window.textMuted; font.pixelSize: 11; Layout.fillWidth: true; wrapMode: Text.WordWrap }
                     Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 31; color: "#172a40"; radius: 7
-                        RowLayout { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 8
-                            Repeater { model: [ui("col_project"), ui("col_maturity"), ui("col_stack"), ui("col_local"), ui("col_github"), ui("col_state")]
-                                delegate: LabelText { required property string modelData; text: modelData; color: window.textMuted; font.pixelSize: 10; font.bold: true; Layout.fillWidth: modelData === ui("col_project"); Layout.preferredWidth: modelData === ui("col_project") ? 210 : 83 }
-                            }
+                        RowLayout { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 22; spacing: 8
+                            LabelText { objectName: "headerName"; text: ui("col_project"); color: window.textMuted; font.pixelSize: 10; font.bold: true; Layout.fillWidth: true; Layout.minimumWidth: window.nameColumnMinimum; Layout.preferredWidth: window.nameColumnMinimum; elide: Text.ElideRight }
+                            ColumnText { columnWidth: window.maturityColumnWidth; visible: window.showMaturityColumn; text: ui("col_maturity"); font.bold: true }
+                            ColumnText { columnWidth: window.stackColumnWidth; visible: window.showStackColumn; text: ui("col_stack"); font.bold: true }
+                            ColumnText { columnWidth: window.versionColumnWidth; visible: window.showVersionColumns; text: ui("col_local"); font.bold: true }
+                            ColumnText { columnWidth: window.versionColumnWidth; visible: window.showVersionColumns; text: ui("col_github"); font.bold: true }
+                            ColumnText { objectName: "headerState"; columnWidth: window.stateColumnWidth; text: ui("col_state"); font.bold: true }
                         }
                     }
                     ListView {
                         id: projectList
                         Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
                         model: backend.projects
-                        ScrollBar.vertical: ScrollBar { }
+                        ScrollBar.vertical: ThinScrollBar { }
                         delegate: Rectangle {
                             required property var modelData
                             property var project: modelData
-                            width: projectList.width; height: 52; radius: 8
+                            width: projectList.width - 10; height: 52; radius: 8
                             color: project.name === backend.selectedProject ? "#1a4967" : (rowArea.containsMouse ? "#172c43" : "#112238")
                             border.width: project.name === backend.selectedProject ? 1 : 0
                             border.color: "#3ac9dc"
                             Behavior on color { ColorAnimation { duration: 130 } }
                             MouseArea { id: rowArea; anchors.fill: parent; hoverEnabled: true; onClicked: backend.selectProject(project.name) }
                             RowLayout { anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12; spacing: 8
-                                LabelText { text: (project.isChild ? "↳  " : "◆  ") + project.name; color: project.isChild ? window.textMuted : window.textPrimary; font.pixelSize: 11; Layout.fillWidth: true; Layout.preferredWidth: 210; elide: Text.ElideRight }
-                                LabelText { text: project.maturity; color: window.textMuted; font.pixelSize: 10; Layout.preferredWidth: 83; horizontalAlignment: Text.AlignHCenter }
-                                LabelText { text: project.stack; color: window.textMuted; font.pixelSize: 10; Layout.preferredWidth: 83; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight }
-                                LabelText { text: project.local; color: window.textMuted; font.pixelSize: 10; Layout.preferredWidth: 83; horizontalAlignment: Text.AlignHCenter }
-                                LabelText { text: project.github; color: window.textMuted; font.pixelSize: 10; Layout.preferredWidth: 83; horizontalAlignment: Text.AlignHCenter }
-                                LabelText { text: project.state; color: window.stateColor(project.stateKey); font.pixelSize: 10; font.bold: true; Layout.preferredWidth: 100; elide: Text.ElideRight }
+                                ColumnLayout {
+                                    objectName: "rowName"
+                                    Layout.fillWidth: true; Layout.minimumWidth: window.nameColumnMinimum; Layout.preferredWidth: window.nameColumnMinimum; spacing: 2
+                                    LabelText { text: (project.isChild ? "↳  " : "◆  ") + project.name; color: project.isChild ? window.textMuted : window.textPrimary; font.pixelSize: 11; Layout.fillWidth: true; elide: Text.ElideRight }
+                                    LabelText { visible: !window.showVersionColumns; text: ui("col_local") + " " + project.local + "  ·  " + ui("col_github") + " " + project.github; color: window.textMuted; font.pixelSize: 9; Layout.fillWidth: true; elide: Text.ElideRight }
+                                }
+                                ColumnText { columnWidth: window.maturityColumnWidth; visible: window.showMaturityColumn; text: project.maturity }
+                                ColumnText { columnWidth: window.stackColumnWidth; visible: window.showStackColumn; text: project.stack }
+                                ColumnText { columnWidth: window.versionColumnWidth; visible: window.showVersionColumns; text: project.local }
+                                ColumnText { columnWidth: window.versionColumnWidth; visible: window.showVersionColumns; text: project.github }
+                                ColumnText { objectName: "rowState"; columnWidth: window.stateColumnWidth; text: project.state; color: window.stateColor(project.stateKey); font.bold: true; wrapMode: Text.WordWrap; maximumLineCount: 2 }
                             }
                         }
                     }
@@ -539,66 +605,75 @@ ApplicationWindow {
             }
 
             SectionPanel {
-                Layout.preferredWidth: 305
+                Layout.preferredWidth: window.safePanelWidth
                 Layout.fillHeight: true
-                ColumnLayout {
-                    anchors.fill: parent; anchors.margins: 18; spacing: 11
-                    LabelText { text: ui("safe_update_title"); font.pixelSize: 18; font.bold: true }
-                    LabelText { text: ui("safe_update_hint"); color: window.textMuted; font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                Flickable {
+                    id: safeScroll
+                    objectName: "safeScroll"
+                    anchors.fill: parent; anchors.margins: 18; clip: true
+                    contentWidth: width; contentHeight: safeScrollColumn.implicitHeight
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ThinScrollBar { parent: safeScroll.parent; anchors.left: safeScroll.right; anchors.leftMargin: 7; anchors.top: safeScroll.top; anchors.bottom: safeScroll.bottom }
                     ColumnLayout {
-                        visible: !backend.operationVisible
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: visible ? implicitHeight : 0
-                        spacing: 9
-                        LabelText { text: ui("selected_project_caption"); color: window.textMuted; font.pixelSize: 11; font.bold: true; font.letterSpacing: 1 }
-                        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 55; radius: 10; color: window.panelAlt; border.width: 1; border.color: window.border
-                            LabelText { anchors.fill: parent; anchors.margins: 12; text: backend.selectedProject; font.pixelSize: 12; font.bold: true; wrapMode: Text.WrapAnywhere; verticalAlignment: Text.AlignVCenter }
+                        id: safeScrollColumn
+                        width: safeScroll.width; height: Math.max(safeScroll.height, implicitHeight); spacing: 11
+                        PanelTitle { text: ui("safe_update_title") }
+                        LabelText { text: ui("safe_update_hint"); color: window.textMuted; font.pixelSize: 11; wrapMode: Text.WordWrap; Layout.fillWidth: true }
+                        ColumnLayout {
+                            visible: !backend.operationVisible
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: visible ? implicitHeight : 0
+                            spacing: 9
+                            LabelText { text: ui("selected_project_caption"); color: window.textMuted; font.pixelSize: 11; font.bold: true; font.letterSpacing: 1 }
+                            Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 55; radius: 10; color: window.panelAlt; border.width: 1; border.color: window.border
+                                LabelText { anchors.fill: parent; anchors.margins: 12; text: backend.selectedProject; font.pixelSize: 12; font.bold: true; wrapMode: Text.WrapAnywhere; verticalAlignment: Text.AlignVCenter }
+                            }
+                            GameButton { text: ui("install_button"); enabled: !backend.busy && backend.canInstall; Layout.fillWidth: true; accent: window.blue; onClicked: { confirmDialog.batch = false; confirmDialog.action = "install"; confirmDialog.open() } }
+                            GameButton { text: ui("update_button"); enabled: !backend.busy && backend.canUpdate; Layout.fillWidth: true; accent: window.green; onClicked: { confirmDialog.batch = false; confirmDialog.action = "update"; confirmDialog.open() } }
+                            RowLayout {
+                                Layout.fillWidth: true; spacing: 9
+                                GameButton { text: ui("preview_button"); enabled: !backend.busy && backend.canPreview; Layout.fillWidth: true; Layout.preferredWidth: 1; accent: "#2c6f8f"; onClicked: backend.previewSelected() }
+                                GameButton { text: ui("restore_button"); enabled: !backend.busy && backend.canRestore; Layout.fillWidth: true; Layout.preferredWidth: 1; accent: "#8a5a2a"; onClicked: { confirmDialog.batch = false; confirmDialog.action = "restore"; confirmDialog.open() } }
+                            }
+                            GameCheck { id: skipBuild; text: ui("skip_build_checkbox"); Layout.fillWidth: true }
+                            GameButton { text: ui("open_github_button"); enabled: backend.selectedProject !== ui("selected_project_none"); Layout.fillWidth: true; accent: "#264966"; onClicked: backend.openSelectedGithub() }
+                            Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: window.border }
+                            LabelText { text: ui("batch_actions_title"); color: window.textMuted; font.pixelSize: 11; font.bold: true; font.letterSpacing: 1 }
+                            GameButton { text: ui("install_all_button").replace("{count}", String(backend.missingCount)); enabled: !backend.busy && backend.canInstallAll; Layout.fillWidth: true; accent: "#265c89"; onClicked: { confirmDialog.batch = true; confirmDialog.action = "install"; confirmDialog.open() } }
+                            GameButton { text: ui("update_all_button").replace("{count}", String(backend.updateCount)); enabled: !backend.busy && backend.canUpdateAll; Layout.fillWidth: true; accent: "#3a8f68"; onClicked: { confirmDialog.batch = true; confirmDialog.action = "update"; confirmDialog.open() } }
                         }
-                        GameButton { text: ui("install_button"); enabled: !backend.busy && backend.canInstall; Layout.fillWidth: true; accent: window.blue; onClicked: { confirmDialog.batch = false; confirmDialog.action = "install"; confirmDialog.open() } }
-                        GameButton { text: ui("update_button"); enabled: !backend.busy && backend.canUpdate; Layout.fillWidth: true; accent: window.green; onClicked: { confirmDialog.batch = false; confirmDialog.action = "update"; confirmDialog.open() } }
-                        RowLayout {
-                            Layout.fillWidth: true; spacing: 9
-                            GameButton { text: ui("preview_button"); enabled: !backend.busy && backend.canPreview; Layout.fillWidth: true; Layout.preferredWidth: 1; accent: "#2c6f8f"; onClicked: backend.previewSelected() }
-                            GameButton { text: ui("restore_button"); enabled: !backend.busy && backend.canRestore; Layout.fillWidth: true; Layout.preferredWidth: 1; accent: "#8a5a2a"; onClicked: { confirmDialog.batch = false; confirmDialog.action = "restore"; confirmDialog.open() } }
-                        }
-                        GameCheck { id: skipBuild; text: ui("skip_build_checkbox"); Layout.fillWidth: true }
-                        GameButton { text: ui("open_github_button"); enabled: backend.selectedProject !== ui("selected_project_none"); Layout.fillWidth: true; accent: "#264966"; onClicked: backend.openSelectedGithub() }
-                        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: window.border }
-                        LabelText { text: ui("batch_actions_title"); color: window.textMuted; font.pixelSize: 11; font.bold: true; font.letterSpacing: 1 }
-                        GameButton { text: ui("install_all_button").replace("{count}", String(backend.missingCount)); enabled: !backend.busy && backend.canInstallAll; Layout.fillWidth: true; accent: "#265c89"; onClicked: { confirmDialog.batch = true; confirmDialog.action = "install"; confirmDialog.open() } }
-                        GameButton { text: ui("update_all_button").replace("{count}", String(backend.updateCount)); enabled: !backend.busy && backend.canUpdateAll; Layout.fillWidth: true; accent: "#3a8f68"; onClicked: { confirmDialog.batch = true; confirmDialog.action = "update"; confirmDialog.open() } }
-                    }
-                    ColumnLayout {
-                        visible: backend.operationVisible
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: visible ? implicitHeight : 0
-                        spacing: 9
-                        LabelText { text: backend.operationHeading; font.pixelSize: 12; font.bold: true; font.letterSpacing: 1; Layout.fillWidth: true; elide: Text.ElideRight }
-                        Rectangle {
-                            Layout.fillWidth: true; Layout.preferredHeight: 10; radius: 5; color: "#081623"; border.width: 1; border.color: "#1d4056"
+                        ColumnLayout {
+                            visible: backend.operationVisible
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: visible ? implicitHeight : 0
+                            spacing: 9
+                            LabelText { text: backend.operationHeading; font.pixelSize: 12; font.bold: true; font.letterSpacing: 1; Layout.fillWidth: true; elide: Text.ElideRight }
                             Rectangle {
-                                width: parent.width * backend.operationProgress / 100
-                                height: parent.height; radius: 5; color: backend.busy ? window.cyan : (backend.operationProgress === 100 ? window.green : "#315773")
-                                Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-                            }
-                        }
-                        LabelText { text: String(backend.operationProgress) + "%  " + backend.operationDetail; color: window.textMuted; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
-                        Repeater {
-                            model: backend.operationSteps
-                            delegate: RowLayout {
-                                required property var modelData
-                                Layout.fillWidth: true; spacing: 8
-                                Rectangle { Layout.preferredWidth: 15; Layout.preferredHeight: 15; radius: 8; color: window.checkpointColor(modelData.state); border.width: 1; border.color: Qt.lighter(window.checkpointColor(modelData.state), 1.2)
-                                    LabelText { anchors.centerIn: parent; text: modelData.state === "done" ? "✓" : (modelData.state === "failed" ? "!" : (modelData.state === "active" ? "›" : "")); color: "#07111e"; font.pixelSize: 11; font.bold: true }
+                                Layout.fillWidth: true; Layout.preferredHeight: 10; radius: 5; color: "#081623"; border.width: 1; border.color: "#1d4056"
+                                Rectangle {
+                                    width: parent.width * backend.operationProgress / 100
+                                    height: parent.height; radius: 5; color: backend.busy ? window.cyan : (backend.operationProgress === 100 ? window.green : "#315773")
+                                    Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
                                 }
-                                LabelText { text: modelData.label; color: modelData.state === "pending" ? window.textMuted : window.textPrimary; font.pixelSize: 10; Layout.fillWidth: true; elide: Text.ElideRight }
+                            }
+                            LabelText { text: String(backend.operationProgress) + "%  " + backend.operationDetail; color: window.textMuted; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                            Repeater {
+                                model: backend.operationSteps
+                                delegate: RowLayout {
+                                    required property var modelData
+                                    Layout.fillWidth: true; spacing: 8
+                                    Rectangle { Layout.preferredWidth: 15; Layout.preferredHeight: 15; radius: 8; color: window.checkpointColor(modelData.state); border.width: 1; border.color: Qt.lighter(window.checkpointColor(modelData.state), 1.2)
+                                        LabelText { anchors.centerIn: parent; text: modelData.state === "done" ? "✓" : (modelData.state === "failed" ? "!" : (modelData.state === "active" ? "›" : "")); color: "#07111e"; font.pixelSize: 11; font.bold: true }
+                                    }
+                                    LabelText { text: modelData.label; color: modelData.state === "pending" ? window.textMuted : window.textPrimary; font.pixelSize: 10; Layout.fillWidth: true; elide: Text.ElideRight }
+                                }
                             }
                         }
+                        Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: window.border }
+                        LabelText { text: ui("safety_title"); font.pixelSize: 12; font.bold: true; font.letterSpacing: 1 }
+                        LabelText { text: ui("safety_summary"); color: window.textMuted; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                        Item { Layout.fillHeight: true }
                     }
-                    Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: window.border }
-                    LabelText { text: ui("safety_title"); font.pixelSize: 12; font.bold: true; font.letterSpacing: 1 }
-                    LabelText { text: ui("safety_summary"); color: window.textMuted; font.pixelSize: 10; Layout.fillWidth: true; wrapMode: Text.WordWrap }
-                    Item { Layout.fillHeight: true }
                 }
             }
 
@@ -612,13 +687,13 @@ ApplicationWindow {
             // (the only Layout.fillWidth panel in this row) gives up the
             // space for it automatically.
             SectionPanel {
-                Layout.preferredWidth: 340
+                Layout.preferredWidth: window.logPanelWidth
                 Layout.fillHeight: true
                 ColumnLayout {
                     anchors.fill: parent; anchors.margins: 18; spacing: 10
                     RowLayout {
                         Layout.fillWidth: true
-                        LabelText { text: ui("activity_log_title"); font.pixelSize: 18; font.bold: true; Layout.fillWidth: true }
+                        PanelTitle { text: ui("activity_log_title") }
                         Rectangle {
                             id: copyIconButton
                             property bool copied: false
