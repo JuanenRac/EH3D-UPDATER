@@ -374,6 +374,10 @@ options:
   --export FILE         Write the entries and the verification result to FILE.
 ```
 
+When the source is a folder of releases or the GitHub releases, the workspace of
+this log is the install folder (also without `--workspace`), and installs,
+restores and refused releases are written to it.
+
 Every install, update and restore appends a line to
 `<workspace>/.eh3d-updater/evidence.jsonl` with the time (UTC), updater
 version, host, user, project, versions and commits before and after, and the

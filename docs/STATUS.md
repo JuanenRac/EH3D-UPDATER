@@ -6,7 +6,7 @@ EH3D-UPDATER works on a computer. By default it installs and updates from a fold
 
 ## Capabilities
 
-The official state of each capability is in `REQUIREMENTS.md`. The register has 45 requirements: 40 implemented, 0 prototype, 5 planned and 0 validated. By progress: 40 done, 0 partial, 0 pending and 5 blocked. This page never states a state that `REQUIREMENTS.md` does not.
+The official state of each capability is in `REQUIREMENTS.md`. The register has 46 requirements: 41 implemented, 0 prototype, 5 planned and 0 validated. By progress: 41 done, 0 partial, 0 pending and 5 blocked. This page never states a state that `REQUIREMENTS.md` does not.
 
 ## Open questions
 
@@ -22,7 +22,7 @@ The official state of each capability is in `REQUIREMENTS.md`. The register has 
 ## Known technical debt and omitted tests
 
 * The older window (tkinter) knows only GitHub: with the folder of releases as the source, the window needs PySide6, or the command line is used.
-* The evidence log records the installs of git checkouts, not the installs from a folder of releases.
+* The evidence log of installs from releases has no line for a download that fails before the installation starts.
 * Nothing has been installed or updated from the real GitHub; the fake GitHub is the only server the tests talk to.
 * Some tests need a sibling checkout of the suite and are skipped without it.
 * The window is tested through its bridge and its texts; nobody has looked at it on a screen on every system.

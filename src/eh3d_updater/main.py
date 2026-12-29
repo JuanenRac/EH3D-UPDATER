@@ -365,7 +365,11 @@ def cmd_restore_backup(args: argparse.Namespace) -> int:
 
 
 def cmd_evidence(args: argparse.Namespace) -> int:
-    workspace_root = Path(args.workspace).resolve() if args.workspace else default_workspace_root()
+    if args.workspace:
+        workspace_root = Path(args.workspace).resolve()
+    else:
+        # the installs from releases are written down in the folder they are installed in
+        workspace_root = packages.install_dir() if _from_packages() else default_workspace_root()
     problems = verify_chain(workspace_root)
     if args.export:
         destination = export_evidence(workspace_root, Path(args.export))
