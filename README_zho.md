@@ -122,6 +122,14 @@ EH3D-UPDATER 是获取套件并保持最新的途径。位于四个生态系统�
 
 本仓库各部分如何协作：谁在使用它、它包含什么、它依赖什么。图片由 `docs/architecture.json` 绘制，并与代码核对。
 
+## 🖼️ 屏幕截图
+
+<p align="center">
+  <img src="images/screens/eh3d-updater-01-window.png" alt="打开示例工作区的窗口" width="100%">
+</p>
+
+<p align="center"><em>打开包含十二个项目清单的示例工作区的窗口，未查询 GitHub。图片由程序的图片模式（`--shot`）写出。</em></p>
+
 ## ✨ 功能
 
 * **清单说了算：** 发现、名称、版本、构建命令和说明都来自仓库自己的 `eh3d.project.json`；清单无效或版本低于已安装版本的候选，会在动任何东西之前被拒绝。

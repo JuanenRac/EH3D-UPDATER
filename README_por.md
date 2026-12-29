@@ -122,6 +122,14 @@ O EH3D-UPDATER é o modo de obter a suite e mantê-la atualizada. O ELECTRO-HOBB
 
 Como as partes deste repositório se encaixam: quem o usa, o que contém e de que depende. A imagem é desenhada a partir de `docs/architecture.json` e verificada com o código.
 
+## 🖼️ Capturas de ecrã
+
+<p align="center">
+  <img src="images/screens/eh3d-updater-01-window.png" alt="a janela com um espaço de trabalho de exemplo" width="100%">
+</p>
+
+<p align="center"><em>A janela com um espaço de trabalho de amostra com doze manifestos de projeto, sem consultar o GitHub. A imagem foi escrita pelo modo de imagem (`--shot`) do programa.</em></p>
+
 ## ✨ Funcionalidades
 
 * **O manifesto decide:** a descoberta, o nome, a versão, o comando de compilação e as notas vêm do próprio `eh3d.project.json` do repositório; um candidato com manifesto inválido, ou com versão inferior à instalada, é recusado antes de tocar em qualquer coisa.
