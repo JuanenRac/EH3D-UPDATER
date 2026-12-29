@@ -40,7 +40,7 @@ ApplicationWindow {
     // them keeps room for its table.
     readonly property int ecosystemPanelWidth: Math.max(215, Math.min(275, Math.round(width * 0.15)))
     readonly property int safePanelWidth: Math.max(240, Math.min(305, Math.round(width * 0.17)))
-    readonly property int logPanelWidth: Math.max(225, Math.min(340, Math.round(width * 0.18)))
+    readonly property int logPanelWidth: Math.max(210, Math.min(340, Math.round(width * 0.18)))
 
     // The columns of the registry. The name is always shown; when the table is
     // narrow the stack goes first, then the maturity, then the two versions,
@@ -447,11 +447,11 @@ ApplicationWindow {
                 }
             }
             ColumnLayout {
-                Layout.fillWidth: true
+                Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: 0
                 spacing: 1
                 LabelText { text: "EH3D"; color: window.cyan; font.pixelSize: 13; font.bold: true; font.letterSpacing: 1.2 }
                 LabelText { text: "UPDATER"; font.pixelSize: 27; font.bold: true; font.letterSpacing: 1.1 }
-                LabelText { text: ui("ui_subtitle"); color: window.textMuted; font.pixelSize: 13 }
+                LabelText { text: ui("ui_subtitle"); color: window.textMuted; font.pixelSize: 13; Layout.fillWidth: true; elide: Text.ElideRight }
             }
             Rectangle {
                 color: "#10283a"; radius: 13; border.color: "#21516a"; border.width: 1
@@ -483,7 +483,7 @@ ApplicationWindow {
                 textRole: "label"
                 onActivated: backend.setDeploy(backend.deployOptions[currentIndex].key)
             }
-            GameCheck { id: offlineCheck; text: ui("offline_checkbox") }
+            GameCheck { id: offlineCheck; text: ui("offline_checkbox"); Layout.fillWidth: true; Layout.minimumWidth: 120; Layout.maximumWidth: implicitWidth }
             Item { Layout.fillWidth: true }
             LabelText { text: ui("lang_label"); color: window.textMuted; font.pixelSize: 12 }
             GameCombo {
@@ -510,7 +510,10 @@ ApplicationWindow {
             spacing: 14
 
             SectionPanel {
+                objectName: "ecosystemPanel"
                 Layout.preferredWidth: window.ecosystemPanelWidth
+                Layout.minimumWidth: window.ecosystemPanelWidth
+                Layout.maximumWidth: window.ecosystemPanelWidth
                 Layout.fillHeight: true
                 Flickable {
                     id: ecosystemScroll
@@ -550,7 +553,10 @@ ApplicationWindow {
             }
 
             SectionPanel {
+                // takes what the side panels leave, whatever the length of its texts
                 Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.preferredWidth: 0
                 Layout.fillHeight: true
                 ColumnLayout {
                     anchors.fill: parent; anchors.margins: 18; spacing: 10
@@ -605,7 +611,10 @@ ApplicationWindow {
             }
 
             SectionPanel {
+                objectName: "safePanel"
                 Layout.preferredWidth: window.safePanelWidth
+                Layout.minimumWidth: window.safePanelWidth
+                Layout.maximumWidth: window.safePanelWidth
                 Layout.fillHeight: true
                 Flickable {
                     id: safeScroll
@@ -687,7 +696,10 @@ ApplicationWindow {
             // (the only Layout.fillWidth panel in this row) gives up the
             // space for it automatically.
             SectionPanel {
+                objectName: "logPanel"
                 Layout.preferredWidth: window.logPanelWidth
+                Layout.minimumWidth: window.logPanelWidth
+                Layout.maximumWidth: window.logPanelWidth
                 Layout.fillHeight: true
                 ColumnLayout {
                     anchors.fill: parent; anchors.margins: 18; spacing: 10

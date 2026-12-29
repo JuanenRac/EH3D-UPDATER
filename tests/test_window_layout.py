@@ -47,7 +47,7 @@ QTimer.singleShot(1500, loop.quit)
 loop.exec()
 
 found = {}
-WANTED = {"headerName", "headerState", "rowName", "rowState", "ecosystemScroll", "safeScroll"}
+WANTED = {"ecosystemPanel", "safePanel", "logPanel", "headerName", "headerState", "rowName", "rowState", "ecosystemScroll", "safeScroll"}
 
 def walk(item):
     name = item.objectName()
@@ -83,6 +83,10 @@ def test_the_registry_columns_fit_the_window(tmp_path: Path, width: int, height:
     found = json.loads(lines[-1][len("LAYOUT="):])
 
     assert len(found["rowName"]) == len(NAMES), found
+    # no side panel is squeezed or pushed out of the window, whatever the fonts of the computer
+    for panel in ("ecosystemPanel", "safePanel", "logPanel"):
+        assert found[panel][0]["width"] >= 210, found[panel]
+    assert found["logPanel"][0]["right"] <= width - 27, found["logPanel"]
     header = found["headerName"][0]
     assert header["width"] >= 150
     for name_box, state_box in zip(found["rowName"], found["rowState"]):
