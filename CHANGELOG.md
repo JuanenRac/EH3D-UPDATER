@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.1.7] - Local data kept through updates and honest check results
+
+### Before updating
+
+- An update with nothing new changes nothing, data written during the build reaches the new version, and check exits with 11 when it could not compare something. It has not been used for real work yet.
+
 ### Added
 
 - **Installs from releases are in the evidence log:** each install, restore and refused release of a folder or of the GitHub releases is one line in `.eh3d-updater/evidence.jsonl` of the install folder, and `evidence` without `--workspace` reads that folder when the source is releases. A download that fails before the installation starts is not a line. Tried with releases made by the tests.
