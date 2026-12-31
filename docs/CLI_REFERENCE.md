@@ -77,7 +77,7 @@ eh3d-updater --cli restore-backup PROJECT [--list]         # the version that wa
 
 A folder of releases holds `<folder>/<repository>/dist/release-X.Y.Z` or `<folder>/<repository>/release-X.Y.Z`. A release is installed only
 with its signed record (`eh3d-release.json` and `eh3d-release.json.sig`); every file is checked against it, and every package and firmware
-image against its own `.sig`. The exit codes are those of the other commands (0, 1, and 10 from `check`).
+image against its own `.sig`. The exit codes are those of the other commands (0, 1, and 10 or 11 from `check`).
 
 With the source `releases` the same files are taken from the GitHub releases of each repository: the signed record first, and only when its signature
 is right the files it names, over HTTPS to GitHub hosts only. `download_timeout_s` (1800) limits the time of one file. `status` and `check` then
@@ -427,8 +427,12 @@ When a run ends with a code other than 0 or 10, or with an unexpected error, the
 not a failure), or `1` for an undefined profile. `install`/`update` exit `1` on
 any real failure (unknown project, failed clone/pull, failed build script) and
 `0` on success; `install --preview` and `update --preview` exit `0` when they could describe the
-candidate. `check` exits `0` when nothing can be updated and `10` when
-something can. `clean-backups` exits `1` when another instance holds the
+candidate. `check` exits `0` when nothing can be updated, `10` when
+something can and `11` when nothing was found to update but at least one program
+could not be compared (no network, no release found, a state file that cannot be
+read); those programs are named on the error output, also with `--quiet`.
+`clean-backups` without `--keep` keeps the number of the setting
+`backups_to_keep`; only `--keep 0` removes every kept installation. `clean-backups` exits `1` when another instance holds the
 workspace; `restore-backup` exits `1` when it could not restore; `evidence`
 exits `1` when the chain is broken.
 

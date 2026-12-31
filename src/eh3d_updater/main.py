@@ -41,6 +41,7 @@ from .evidence import export_evidence, verify_chain
 from .github_client import RemoteStatus, discover_remote_projects, fetch_all
 from .install import (
     InstallError,
+    backups_to_keep,
     clean_workspace,
     install_or_update,
     list_backups,
@@ -93,6 +94,7 @@ def _from_packages() -> bool:
 
 #: Exit code of `check` when something can be updated (0: nothing to do).
 EXIT_UPDATES_AVAILABLE = 10
+EXIT_NOT_CHECKED = packages_cli.EXIT_NOT_CHECKED
 
 
 def _same_version(local: LocalStatus, remote: RemoteStatus | None) -> bool:
@@ -318,11 +320,24 @@ def cmd_check(args: argparse.Namespace) -> int:
         if remote is not None and remote.version is not None and status.version is not None and status.version < remote.version:
             pending.append(f"{status.entry.name} {status.version} -> {remote.version}")
     commit_map = _commit_states(installed, remotes)
+    unchecked: list[str] = []
+    for status in installed:
+        name = status.entry.name
+        remote = remotes.get(name)
+        if remote is None or remote.version is None:
+            unchecked.append(f"{name} ({remote.error if remote is not None and remote.error else 'no answer'})")
+        elif status.version is None:
+            unchecked.append(f"{name} (the installed version cannot be read)")
+        elif commit_map.get(name) == commits.UNKNOWN and (status.path / ".git").is_dir():
+            unchecked.append(f"{name} (its commits cannot be compared)")
+    packages_cli.say_unchecked(unchecked)
     pending += [
         f"{name} (new commits at the same version)"
         for name, state in sorted(commit_map.items()) if state == commits.NEW_COMMITS
     ]
     if not pending:
+        if unchecked:
+            return EXIT_NOT_CHECKED
         if not args.quiet:
             print("Everything checked is up to date.")
         return 0
@@ -338,15 +353,19 @@ def cmd_check(args: argparse.Namespace) -> int:
 
 def cmd_clean_backups(args: argparse.Namespace) -> int:
     workspace_root = Path(args.workspace).resolve() if args.workspace else default_workspace_root()
+    keep = backups_to_keep() if args.keep is None else args.keep
+    print(f"Folder of git checkouts: {workspace_root}")
+    if _from_packages():
+        print("The programs installed from releases are not touched.")
     try:
-        report = clean_workspace(workspace_root, keep=args.keep, dry_run=args.dry_run)
+        report = clean_workspace(workspace_root, keep=keep, dry_run=args.dry_run)
     except InstallError as exc:
         print(str(exc), file=sys.stderr)
         return 1
     verb = "Would remove" if args.dry_run else "Removed"
     for folder in report.backups + report.staging:
         print(f"{verb} {folder}")
-    print(f"{verb} {len(report.backups)} previous installation(s) and {len(report.staging)} leftover staging folder(s); kept the newest {args.keep} per project.")
+    print(f"{verb} {len(report.backups)} previous installation(s) and {len(report.staging)} leftover staging folder(s); kept the newest {keep} per project.")
     return 0
 
 
@@ -597,7 +616,7 @@ def build_parser() -> argparse.ArgumentParser:
         "clean-backups", help="Remove kept previous installations (and leftover staging folders) beyond the newest N per project.",
     )
     clean_p.add_argument("--workspace", help="Workspace root (default: this tool's own parent directory).")
-    clean_p.add_argument("--keep", type=int, default=0, help="Previous installations to keep per project (default: 0).")
+    clean_p.add_argument("--keep", type=int, default=None, help="Previous installations to keep per project (default: the setting backups_to_keep; 0 removes every one).")
     clean_p.add_argument("--dry-run", action="store_true", help="Only list what would be removed.")
     clean_p.set_defaults(func=cmd_clean_backups)
 

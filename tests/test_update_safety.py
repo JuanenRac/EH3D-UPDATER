@@ -121,7 +121,7 @@ def test_a_build_check_runs_in_a_folder_whose_name_has_an_ampersand(tmp_path: Pa
 
 def _link_folder(link: Path, target: Path) -> None:
     if os.name == "nt":
-        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True)
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(target)], check=True, capture_output=True, timeout=60)
     else:
         os.symlink(target, link, target_is_directory=True)
 
