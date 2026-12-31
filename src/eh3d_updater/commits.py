@@ -38,7 +38,7 @@ def _git(path: Path, *args: str) -> subprocess.CompletedProcess[str] | None:
     try:
         return subprocess.run(
             ["git", *args], cwd=str(path), check=False, capture_output=True,
-            text=True, timeout=_TIMEOUT_S, env=env, **kwargs,  # type: ignore[arg-type]
+            text=True, encoding="utf-8", errors="replace", timeout=_TIMEOUT_S, env=env, **kwargs,  # type: ignore[arg-type]
         )
     except (OSError, subprocess.TimeoutExpired):
         return None

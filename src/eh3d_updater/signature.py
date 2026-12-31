@@ -162,7 +162,7 @@ def unsigned_reason(repo: Path, revision: str, policy: SignaturePolicy) -> str |
         cmd += ["-c", f"gpg.ssh.allowedSignersFile={policy.allowed_signers_file}"]
     cmd += ["verify-commit", revision]
     try:
-        result = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, timeout=60)
+        result = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return f"could not run git verify-commit: {exc}"
     if result.returncode != 0:
@@ -180,7 +180,7 @@ def _trust_problem(repo: Path, revision: str, policy: SignaturePolicy) -> str | 
         cmd += ["-c", f"gpg.ssh.allowedSignersFile={policy.allowed_signers_file}"]
     cmd += ["log", "-1", "--format=%G?%n%GF%n%GP", revision]
     try:
-        result = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, timeout=60)
+        result = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return f"could not run git log: {exc}"
     if result.returncode != 0:
@@ -208,7 +208,7 @@ _SSH_SIGNATURE = b"-----BEGIN SSH SIGNATURE-----"
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, timeout=60)
+    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
 
 
 def release_candidate(repo: Path, policy: SignaturePolicy) -> tuple[str, str] | str:

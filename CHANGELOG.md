@@ -10,6 +10,16 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
+- **A repository with no build or test script can be installed when the person accepts it:** it is still refused by default, and with `validation_unavailable` set to `accept` it goes through the same staging clone and keeps the previous installation.
+- **What is written while the new version is built reaches it:** local data is compared again just before the swap; if it is still changing, nothing is swapped.
+- **Repeating an update with nothing new changes nothing,** so the earlier version is not pushed out of the kept installations.
+- **A linked data folder stays a link** after an update, instead of becoming a copy.
+- **A restore that is cut is undone at the next run,** with the same journal as an update.
+- **`clean-backups` without `--keep` keeps the number of the setting `backups_to_keep`;** only `--keep 0` removes every kept installation. It says which folder it works on.
+- **`check` no longer says that everything is up to date when it could not compare:** it names those programs and ends with 11.
+- **A first installation that runs out of time leaves no folder behind.**
+- **The output of a build or of git is read as UTF-8,** so a letter the code page does not have no longer hides it all.
+- **On Windows a folder with `&` in its name can be checked.**
 - **The project names are visible again at the normal size of the window:** at 1500x900 the Project column of the registry had no width left and the header words ran into each other. The name column now keeps a minimum width, the three side panels narrow with the window, a narrow table drops the stack and then the maturity and shows the two versions under the name, long state texts take two lines, the panels of buttons scroll when the window is low, and panel titles shrink instead of running over. A test measures the real window at four sizes; the picture of the README is now at the normal size.
 - The number of tests in the eight READMEs, passed and skipped, was behind the code; the CI now compares it with what pytest reports.
 

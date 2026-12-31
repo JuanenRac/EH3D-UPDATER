@@ -114,7 +114,7 @@ def _run(
 ) -> subprocess.CompletedProcess[str]:
     kwargs: dict[str, object] = {"cwd": str(cwd), "check": False}
     if capture_output:
-        kwargs.update({"capture_output": True, "text": True})
+        kwargs.update({"capture_output": True, "text": True, "encoding": "utf-8", "errors": "replace"})
     # A git that wants a password must fail at once instead of waiting for a person who is not at the keyboard.
     kwargs["env"] = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
     # The GUI is started with pythonw on Windows. Do not let git or a child
@@ -436,6 +436,95 @@ def _carry_over_releases(old_path: Path, new_path: Path) -> None:
         copytree(source, new_path / "dist", dirs_exist_ok=True, symlinks=True, copy_function=_copy_without_replacing)
 
 
+_MOUNT_POINT_TAG = 0xA0000003
+
+
+def _is_link(path: Path) -> bool:
+    """A symbolic link, or a Windows junction: a folder that only leads to another one."""
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISLNK(info.st_mode) or getattr(info, "st_reparse_tag", 0) == _MOUNT_POINT_TAG
+
+
+def _recreate_link(source: Path, destination: Path) -> None:
+    """Makes `destination` lead where `source` leads. Raises OSError when it cannot, or when something else is already there."""
+    target = os.readlink(source)
+    if _is_link(destination):
+        return
+    if destination.exists():
+        if not (destination.is_dir() and not any(destination.iterdir())):
+            raise OSError(f"{source.name} is a link to {target}, and the new version ships something of that name")
+        destination.rmdir()
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if os.lstat(source).st_mode & stat.S_IFLNK == stat.S_IFLNK:
+        os.symlink(target, destination, target_is_directory=source.is_dir())
+    else:
+        import _winapi
+
+        _winapi.CreateJunction(target.removeprefix("\\\\?\\"), str(destination))
+
+
+def _local_data_files(root: Path) -> dict[str, tuple[object, ...]]:
+    """Every local file and link of a checkout with a mark that changes when its content does (size and time, or where the link leads)."""
+    found: dict[str, tuple[object, ...]] = {}
+
+    def note(item: Path) -> None:
+        try:
+            if _is_link(item):
+                found[item.relative_to(root).as_posix()] = ("link", os.readlink(item))
+            else:
+                info = item.stat()
+                found[item.relative_to(root).as_posix()] = ("file", info.st_size, info.st_mtime_ns)
+        except OSError:
+            pass  # gone between the listing and the look
+
+    for rel_path in _real_untracked_paths(root):
+        if any(part in _NEVER_CARRIED_OVER_DIR_NAMES for part in rel_path.replace("\\", "/").split("/")):
+            continue
+        source = root / rel_path
+        if _is_link(source) or source.is_file():
+            note(source)
+            continue
+        for folder, folders, files in os.walk(source):
+            for name in list(folders):
+                child = Path(folder) / name
+                if name in _NEVER_CARRIED_OVER_DIR_NAMES:
+                    folders.remove(name)
+                elif _is_link(child):
+                    folders.remove(name)
+                    note(child)
+            for name in files:
+                note(Path(folder) / name)
+    return found
+
+
+def _carry_late_changes(old_path: Path, staging_path: Path, before: Mapping[str, tuple[object, ...]]) -> bool:
+    """Brings over what changed in the installation since `before` (the program may be running while the candidate is built).
+    Returns False when it is still changing afterwards: then the candidate must not take its place."""
+    now = _local_data_files(old_path)
+    listed = _run(["git", "ls-files", "-z"], cwd=staging_path, capture_output=True)
+    if listed.returncode != 0:
+        raise OSError("the files of the new version cannot be listed")
+    versioned = set((listed.stdout or "").split("\0"))
+    for rel_path, mark in now.items():
+        if before.get(rel_path) == mark or rel_path in versioned:
+            continue
+        source, destination = old_path / rel_path, staging_path / rel_path
+        if mark[0] == "link":
+            _recreate_link(source, destination)
+            continue
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if _is_link(destination):
+            destination.unlink()
+        copy2(source, destination)
+    for rel_path in set(before) - set(now):
+        if rel_path not in versioned and not (old_path / rel_path).exists() and (staging_path / rel_path).is_file():
+            (staging_path / rel_path).unlink()
+    return _local_data_files(old_path) == now
+
+
 def _carry_over_local_data(old_path: Path, staging_path: Path, *, progress: ProgressCallback | None = None) -> None:
     """Copies every real untracked/ignored file or directory from
     `old_path` into `staging_path` before the candidate is built or
@@ -460,6 +549,11 @@ def _carry_over_local_data(old_path: Path, staging_path: Path, *, progress: Prog
         if any(part in _NEVER_CARRIED_OVER_DIR_NAMES for part in rel_path.replace("\\", "/").split("/")):
             continue
         source = old_path / rel_path
+        if _is_link(source):
+            # a data folder kept elsewhere stays there: the new checkout gets the same link, never a copy of what is behind it
+            _recreate_link(source, staging_path / rel_path)
+            carried += 1
+            continue
         if not source.exists():
             continue  # a real race (removed between `git status` and now) - nothing left to carry
         destination = staging_path / rel_path
@@ -662,6 +756,9 @@ def clone_or_pull(
         # the same version number with other content: it is installed as before, but the person is told that nothing was bumped
         head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(path), check=False, capture_output=True, text=True, timeout=30)
         installed_sha = head.stdout.strip() if head.returncode == 0 else ""
+        if installed_sha and installed_sha == candidate_sha and verify_build:
+            # building it again would only push the earlier version out of the kept installations
+            return InstallResult(True, coded("already_current", path=str(path), version=installed.version, commit=candidate_sha[:12]))
         if installed_sha and installed_sha != candidate_sha:
             from .settings import require_version_bump
 
@@ -745,7 +842,12 @@ def clone_or_pull(
         return InstallResult(False, coded("staging_merge_failed", code=result.returncode, path=str(path)), _command_output(result))
 
     # the merge comes first: a local untracked file that the new version starts to version would otherwise stop `git merge` for good
-    _carry_over_local_data(path, staging_path, progress=progress)
+    seen_before = _local_data_files(path)
+    try:
+        _carry_over_local_data(path, staging_path, progress=progress)
+    except (OSError, ShutilError) as exc:
+        _rmtree_best_effort(staging_path)
+        return InstallResult(False, coded("local_data_failed", path=str(path), error=str(exc)))
 
     _checkpoint(progress, "build", "cp_build_isolated")
     build_result = _run_build_script_at(staging_path, progress=progress)
@@ -762,6 +864,14 @@ def clone_or_pull(
         # without its releases the new checkout is not put in place: nothing was changed
         _rmtree_best_effort(staging_path)
         return InstallResult(False, coded("set_aside_failed", path=str(path), error=str(exc)), build_result.output)
+    try:
+        settled = _carry_late_changes(path, staging_path, seen_before)
+    except (OSError, ShutilError) as exc:
+        _rmtree_best_effort(staging_path)
+        return InstallResult(False, coded("local_data_failed", path=str(path), error=str(exc)), build_result.output)
+    if not settled:
+        _rmtree_best_effort(staging_path)
+        return InstallResult(False, coded("local_data_changing", path=str(path)), build_result.output)
 
     # The one real promotion step: swap the previous installation aside
     # (kept, never deleted - see this function's own docstring) and move
@@ -896,10 +1006,11 @@ def _run_build_script_at(path: Path, *, progress: ProgressCallback | None = None
     not (yet) the real installed checkout."""
     script = find_build_test_script(path)
     if script is None:
-        return InstallResult(False, coded("no_build_script", path=str(path)))
+        return InstallResult(False, coded("no_build_script", path=str(path)), unavailable=True)
 
     if os.name == "nt":
-        cmd = ["cmd", "/c", str(script)]
+        # by name, from the folder itself: a full path with `&` in it would be read by cmd as two commands
+        cmd = ["cmd", "/c", f".\\{script.name}"]
     else:
         cmd = ["bash", str(script)]
 
@@ -1100,7 +1211,11 @@ def _install_or_update_locked(
                 _rmtree_best_effort(stray)
         raise
     if results[0].ok and build and not was_existing_checkout:
-        built = run_build_script(entry, workspace_root, progress=progress)
+        try:
+            built = run_build_script(entry, workspace_root, progress=progress)
+        except InstallError as exc:
+            # stopped by the time limit, or the program could not be started: the new folder goes like after a failed build
+            built = InstallResult(False, exc.args[0] if exc.args else str(exc))
         if not built.ok and built.unavailable and accepts_unavailable_validation():
             _checkpoint(progress, "build", "cp_build_unavailable_accepted")
             built = InstallResult(True, built.message, built.output)
@@ -1278,8 +1393,10 @@ def _restore_backup_locked(name: str, workspace_root: Path, backup: str | None) 
             return InstallResult(False, f"the releases in {path / 'dist'} could not be copied to {chosen.name} ({exc}); {path} was left as it was")
         set_aside = workspace_root / f"{name}.backup-{uuid4().hex[:8]}"
         try:
+            rollback.begin(workspace_root, name, backup=set_aside.name, health_url=None)
             path.rename(set_aside)
         except OSError as exc:
+            rollback.end(workspace_root, name)
             return InstallResult(False, f"the installation at {path} could not be set aside (is it open in a running program or a terminal?): {exc}")
         try:
             os.utime(set_aside, None)
@@ -1293,7 +1410,9 @@ def _restore_backup_locked(name: str, workspace_root: Path, backup: str | None) 
                 set_aside.rename(path)
             except OSError:
                 return InstallResult(False, f"restoring failed AND putting {path} back also failed; the installation that was in place is at {set_aside}: {exc}")
+        rollback.end(workspace_root, name)
         return InstallResult(False, f"could not restore {chosen.name} ({exc}); {path} was left as it was")
+    rollback.end(workspace_root, name)
     message = f"Restored {path} to v{restored.version} from {chosen.name}" + (
         f"; the installation that was in place is kept at {set_aside}" if set_aside is not None else ""
     )
@@ -1385,14 +1504,14 @@ def preview_update(entry: ProjectEntry, workspace_root: Path) -> UpdatePreview:
             unsigned = unsigned_reason(path, sha, policy)
             signature = "not required, and the commit is signed and trusted" if unsigned is None else f"not required, and the commit is not signed: {unsigned}"
         author = subprocess.run(
-            ["git", "log", "-1", "--format=%an <%ae>", sha], cwd=str(path), check=False, capture_output=True, text=True
+            ["git", "log", "-1", "--format=%an <%ae>", sha], cwd=str(path), check=False, capture_output=True, text=True, encoding="utf-8", errors="replace"
         ).stdout.strip()
         names = subprocess.run(
             ["git", "diff", "--name-only", f"HEAD..{sha}", "--", *_BUILD_PATHSPECS],
-            cwd=str(path), check=False, capture_output=True, text=True,
+            cwd=str(path), check=False, capture_output=True, text=True, encoding="utf-8", errors="replace",
         ).stdout.split()
         stat_text = subprocess.run(
             ["git", "diff", "--stat", f"HEAD..{sha}", "--", *_BUILD_PATHSPECS],
-            cwd=str(path), check=False, capture_output=True, text=True,
+            cwd=str(path), check=False, capture_output=True, text=True, encoding="utf-8", errors="replace",
         ).stdout.strip()
     return UpdatePreview(sha, author, candidate.version, installed.version, signature, names, stat_text)

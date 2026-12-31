@@ -81,9 +81,9 @@ def test_a_cli_run_writes_a_log_with_the_command_the_output_and_the_exit_code(mo
     [log] = list(log_dir.glob("cli_*.log"))
     text = log.read_text(encoding="utf-8")
     assert "command line: --cli clean-backups" in text
-    assert "kept the newest 0 per project" in text
+    assert "kept the newest 2 per project" in text
     assert "exit code 0" in text
-    assert "kept the newest 0 per project" in capsys.readouterr().out
+    assert "kept the newest 2 per project" in capsys.readouterr().out
 
 
 def test_log_file_names_the_file_and_no_log_writes_none(monkeypatch, tmp_path) -> None:

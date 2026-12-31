@@ -17,6 +17,8 @@ from .notify import send_notification
 from .settings import save_settings
 
 EXIT_UPDATES_AVAILABLE = 10
+#: `check` found no update but could not compare at least one program.
+EXIT_NOT_CHECKED = 11
 
 _LABELS = {
     "not-installed": "not installed",
@@ -87,12 +89,35 @@ def status(args: argparse.Namespace) -> int:
     return 0
 
 
+def say_unchecked(unchecked: list[str]) -> None:
+    """The programs `check` could not compare, on the error output (also with --quiet)."""
+    if not unchecked:
+        return
+    print("Not checked (it is not known whether they are up to date):", file=sys.stderr)
+    for item in unchecked:
+        print(f"  {item}", file=sys.stderr)
+
+
+def _damaged(target: Path, seen: set[str]) -> list[str]:
+    """Folders that have a state file which cannot be read."""
+    try:
+        folders = sorted(target.iterdir())
+    except OSError:
+        return []
+    return [folder.name for folder in folders if folder.name not in seen and (folder / packages.STATE_FILE).exists() and packages.installed(target, folder.name) is None]
+
+
 def check(args: argparse.Namespace) -> int:
     found = _states(args)
     if found is None:
         return 1
     pending = [f"{item.name} {item.installed} -> {item.available}" for item in found if item.state == "outdated"]
+    unchecked = [f"{item.name} (installed, no release found)" for item in found if item.state == "no-release"]
+    unchecked += [f"{name} (its state file cannot be read)" for name in _damaged(_target(args), {item.name for item in found if item.installed})]
+    say_unchecked(unchecked)
     if not pending:
+        if unchecked:
+            return EXIT_NOT_CHECKED
         if not args.quiet:
             print("Everything checked is up to date.")
         return 0
