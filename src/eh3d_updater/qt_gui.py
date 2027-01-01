@@ -36,9 +36,9 @@ from . import __version__, i18n, packages, profiles, release_download, settings,
 from .commits import NEW_COMMITS, apply_release_versions, commit_states
 from .detect import LocalStatus, discover_workspace
 from .github_client import RemoteStatus, discover_remote_projects, fetch_all
-from .install import InstallError, install_with_dependencies, is_running_checkout, list_backups, preview_update, restore_backup
+from .install import InstallError, InstallResult, install_with_dependencies, is_running_checkout, list_backups, preview_update, restore_backup
 from .logs import prune_logs
-from .messages import localize
+from .messages import coded, localize
 from .registry import GITHUB_OWNER
 from .signature import current_policy, mode_locked_by_environment, save_policy_mode
 from .version_parse import Version
@@ -485,6 +485,8 @@ class UpdaterBridge(QObject):
                 available = packages.scan_releases(root)
             except InstallError as exc:
                 errors = (localize(self._lang, exc.args[0] if exc.args else exc),)
+            if not errors and not available and not packages.installed_names(self._workspace_root):
+                errors = (localize(self._lang, coded("pkg_folder_empty", path=str(root))),)
         rows: list[LocalStatus] = []
         remotes: dict[str, RemoteStatus] = {}
         for name in sorted(set(available) | set(packages.installed_names(self._workspace_root))):
@@ -546,6 +548,9 @@ class UpdaterBridge(QObject):
         else:
             local_discovery = discover_workspace(self._workspace_root)
             self._locals = [item for item in local_discovery.projects if self._allowed(item.entry.name)]
+            for error in local_discovery.errors:
+                if not error.startswith("workspace does not exist"):
+                    self._append_activity(self._t("log_folder_ignored", detail=error))
         self._remotes = {}
         self._commits = {}
         self.projectsChanged.emit()
@@ -624,7 +629,7 @@ class UpdaterBridge(QObject):
             def report(phase: str, detail: object) -> None:
                 self._operationCheckpoint.emit(phase, detail, "")
 
-            self._actionResult.emit(selected.entry.name, self._run_action(selected.entry, self._known_entries(), skip_build, report))
+            self._actionResult.emit(selected.entry.name, self._run_guarded(selected.entry, self._known_entries(), skip_build, report))
 
         threading.Thread(target=worker, daemon=True, name="eh3d-updater-action").start()
 
@@ -635,6 +640,13 @@ class UpdaterBridge(QObject):
         if self._packages:
             return [packages.install(entry.name, packages.packages_root(), self._workspace_root, progress=report)]
         return install_with_dependencies(entry, self._workspace_root, known, build=not skip_build, progress=report)
+
+    def _run_guarded(self, entry, known: dict, skip_build: bool, report) -> list:   # noqa: ANN001 - ProjectEntry, ProgressCallback
+        """`_run_action` for a thread of the window: whatever breaks becomes a failed result, so the window leaves "busy" and a batch goes on."""
+        try:
+            return self._run_action(entry, known, skip_build, report)
+        except Exception as exc:  # noqa: BLE001 - see above
+            return [InstallResult(False, coded("action_broke", name=entry.name, error=f"{type(exc).__name__}: {exc}"[:300]))]
 
     def _known_entries(self) -> dict:
         """Every project the window knows (local scan and GitHub listing), by name: what `depends_on` is resolved against."""
@@ -792,7 +804,7 @@ class UpdaterBridge(QObject):
 
                 if action == "install" and not self._packages and (self._workspace_root / selected.entry.name).is_dir():
                     continue  # a project installed earlier in this batch as the dependency of another one
-                outcome.extend(self._run_action(selected.entry, known, skip_build, report))
+                outcome.extend(self._run_guarded(selected.entry, known, skip_build, report))
             self._actionResult.emit(self._t("batch_result_name", total=len(targets)), outcome)
 
         threading.Thread(target=worker, daemon=True, name="eh3d-updater-batch").start()

@@ -80,6 +80,8 @@ Der Updater installiert die signierten Releases aus einem Ordner, ohne GitHub un
 * **Nie ungefragt eine ältere Version:** dafür braucht es `--version` und `--allow-downgrade`.
 * **Jede Installation wird notiert:** jede Installation, Wiederherstellung und abgelehnte Release ist eine Zeile im Nachweisprotokoll des Installationsordners, und `evidence` prüft es.
 * **Frühere Versionen bleiben:** jede Version hat ihren Ordner, und `restore-backup` geht zurück. Es wird nie über ein Quellcode-Repository installiert.
+* **Eine beschädigte Installation wird erkannt und repariert:** `verify <Projekt>` vergleicht die installierten Dateien mit der Liste dessen, was das Release mitgebracht hat; `update <Projekt> --reinstall` setzt die benutzte Version neu ein, behält, was du hinzugefügt hast, und legt die beschädigte Kopie beiseite.
+* **Es aktualisiert sich nicht selbst aus git, während es läuft:** schließe es, führe `git pull` in seinem Ordner und danach erneut `build.bat` (oder `build.sh`) aus. Bei den gepackten Releases installiert `update EH3D-UPDATER` die neue Version neben der benutzten; starte sie aus dem neuen Ordner.
 * **Nicht im Ernstfall erprobt:** getestet mit Releases, die die Tests selbst erstellen und signieren; ein Release kommt fertig gebaut, es läuft also keine Build-Prüfung.
 * **Dieselben Releases von GitHub:** `source --set releases` lädt den signierten Datensatz der neuesten Release und, nur wenn seine Signatur stimmt, die darin genannten Dateien (nur HTTPS zu GitHub, mit Größen- und Zeitlimit). Danach wird alles wie aus einem Ordner geprüft und installiert; ohne gültige Signatur wird nichts installiert.
 * **Eine neue Version, die nicht startet, bleibt nicht:** Jedes Paket wird gestartet, bevor es seinen Platz einnimmt (ein kurzer Befehl des Programms, mit eigenen leeren Ordnern und Zeitlimit). Schlägt das fehl, bleibt die benutzte Version, und die neue liegt in `.failed/`. Ein Git-Checkout wird nach dem Update geprüft, wenn `start_checks` seinen Befehl nennt, und der vorige Ordner wird zurückgelegt, auch nach einem abgebrochenen Lauf. Nichts wird gelöscht. Projekte ohne bekannte Prüfung (Studio, Firmware, Android) und Pakete für ein anderes System werden nicht gestartet.
@@ -137,7 +139,7 @@ Wie die Teile dieses Repositorys zusammenpassen: wer es nutzt, was es enthält u
 * **Vorschau vor dem Update:** `update --preview` zeigt den Kandidaten-Commit, seinen Autor, seinen Signaturzustand und die Build- und Werkzeugdateien, die er ändert, und hört dann auf.
 * **Nur benachrichtigen:** `check` listet auf, was aktualisiert werden könnte, ändert nichts und endet mit 10, wenn etwas möglich ist (eine Desktop-Benachrichtigung ist optional).
 * **Sicherungen mit Grenze:** Die vorherige Installation bleibt als `<Name>.backup-<8 Hex-Ziffern>` erhalten; standardmäßig bleiben die neuesten 2, und `clean-backups` räumt den Rest auf.
-* **Die Manifeste der ganzen Suite werden jede Woche geprüft:** Ein CI-Job (bei jedem Push und einmal pro Woche) liest das Manifest jedes Repositorys mit dem Parser dieses Werkzeugs und schlägt fehl, wenn eines abgelehnt wird oder keine lesbare Version hat, und listet sie auf; eine Schemaänderung in einem Repository fällt innerhalb von Tagen auf.
+* **Die Manifeste der ganzen Suite werden von der CI geprüft:** Ein CI-Job (bei jedem Push und Pull Request) liest das Manifest jedes Repositorys mit dem Parser dieses Werkzeugs und schlägt fehl, wenn eines abgelehnt wird oder keine lesbare Version hat, und listet sie auf; eine Schemaänderung in einem Repository fällt innerhalb von Tagen auf.
 * **Rücksichtsvoll zum Netz:** Anfragen werden mit Wartezeit wiederholt, ein kurzes `Retry-After` wird abgewartet, die Repository-Liste wird mit `If-None-Match` zwischengespeichert (ein `304` kostet kein Kontingent), und ein nicht erreichbares GitHub fällt mit einer Warnung auf den lokalen Stand zurück.
 
 ## 🔒 Sicherheit und Schutz
@@ -163,7 +165,7 @@ Wie die Teile dieses Repositorys zusammenpassen: wer es nutzt, was es enthält u
 | Schnittstelle | Was es ist | Wo |
 |---|---|---|
 | Fenster | ein Qt-Quick-Fenster in acht Sprachen (der Standard; braucht das optionale Extra `PySide6`) | `qt_gui.py`, `qml/Main.qml`, [docs/QML_DESKTOP_GUI.md](docs/QML_DESKTOP_GUI.md) |
-| Kommandozeile | `eh3d-updater --cli` mit `status`, `install`, `update`, `check`, `clean-backups`, `restore-backup` und `evidence`; Exit-Codes 0, 1, 10 (etwas kann aktualisiert werden) und 11 (etwas konnte nicht geprüft werden) | [docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md) |
+| Kommandozeile | `eh3d-updater --cli` mit `status`, `install`, `update`, `check`, `clean-backups`, `restore-backup`, `verify` und `evidence`; Exit-Codes 0, 1, 10 (etwas kann aktualisiert werden) und 11 (etwas konnte nicht geprüft werden) | [docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md) |
 | GitHub | `GET /users/<Besitzer>/repos` (mit `If-None-Match` zwischengespeichert) und das Roh-Manifest jedes Kandidaten; kein Token nötig | `github_client.py` |
 | Der Arbeitsbereich | die Ordner neben dem Werkzeug, `<Name>.backup-xxxxxxxx` für die vorherigen Installationen und `.eh3d-updater/evidence.jsonl` für das Nachweisprotokoll | `install.py`, `evidence.py` |
 | Einstellungen | `~/.eh3d_updater_settings.json` (Sprache, Arbeitsbereich, Profil, behaltene Sicherungen, Signaturrichtlinie) | `settings.py` |

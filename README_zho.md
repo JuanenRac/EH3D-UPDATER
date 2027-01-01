@@ -80,6 +80,8 @@ GPL-3.0-or-later - see LICENSE
 * **未经要求绝不降级：** 安装旧版本需要 `--version` 和 `--allow-downgrade`。
 * **每次安装都有记录：** 每次安装、恢复和被拒绝的发布都是安装文件夹中证据日志的一行，可用 `evidence` 检查。
 * **保留先前版本：** 每个版本有自己的文件夹，`restore-backup` 可以退回。绝不覆盖安装到源代码仓库。
+* **能发现并修复损坏的安装：** `verify <项目>` 将已安装的文件与发布所带来的清单进行比较；`update <项目> --reinstall` 重新放置正在使用的版本，保留你添加的内容，并把损坏的副本放到一旁。
+* **运行时不会从 git 更新自身：** 关闭它，在其文件夹中运行 `git pull`，然后再次运行 `build.bat`（或 `build.sh`）。使用打包发布时，`update EH3D-UPDATER` 会把新版本安装在当前版本旁边；请从新文件夹启动它。
 * **未经实际使用：** 仅用测试自己制作和签名的发布版本测试过；发布版本已经构建好，因此不运行构建检查。
 * **从 GitHub 获取同样的发布版本：** `source --set releases` 下载最新发布版本的签名记录，只有签名正确时才下载其中列出的文件（仅限到 GitHub 的 HTTPS，有大小和时间限制）。之后像从文件夹安装一样检查并安装；没有有效签名的内容一律不安装。
 * **无法启动的新版本不会保留：** 每个软件包在就位之前先启动一次（程序的一条简短命令，使用自己的空文件夹并限时）。失败时保留正在使用的版本，新版本存放在 `.failed/`。当 `start_checks` 给出命令时，git 检出在更新后接受检查，并放回原来的文件夹，运行被中断后也一样。不删除任何内容。没有已知检查方法的项目（Studio、固件、Android）和其他系统的软件包不会启动。
@@ -137,7 +139,7 @@ EH3D-UPDATER 是获取套件并保持最新的途径。位于四个生态系统�
 * **更新前预览：** `update --preview` 显示候选提交、其作者、签名状态以及它更改的构建和工具文件，然后停止。
 * **仅通知：** `check` 列出可以更新的内容，不更改任何东西，有可更新项时以 10 退出（桌面通知是可选的）。
 * **有上限的备份：** 之前的安装保留为 `<名称>.backup-<8 位十六进制>`；默认保留最新的 2 个，`clean-backups` 清理其余的。
-* **整个套件的清单每周检查一次：** CI 中的一个任务（每次 push 以及每周一次）用本工具的解析器读取每个仓库的清单，当某个清单被拒绝或没有可读版本时，列出它们并失败；某个仓库的模式变更几天内就能发现。
+* **整个套件的清单由 CI 检查：** CI 中的一个任务（每次 push 和 pull request）用本工具的解析器读取每个仓库的清单，当某个清单被拒绝或没有可读版本时，列出它们并失败；某个仓库的模式变更几天内就能发现。
 * **对网络友好：** 请求带退避重试，较短的 `Retry-After` 会等待，仓库列表用 `If-None-Match` 缓存（`304` 不消耗配额），GitHub 无法访问时会带警告退回到本地状态。
 
 ## 🔒 安全与防护
@@ -163,7 +165,7 @@ EH3D-UPDATER 是获取套件并保持最新的途径。位于四个生态系统�
 | 接口 | 内容 | 位置 |
 |---|---|---|
 | 窗口 | 八种语言的 Qt Quick 窗口（默认；需要可选的 `PySide6` 附加项） | `qt_gui.py`、`qml/Main.qml`、[docs/QML_DESKTOP_GUI.md](docs/QML_DESKTOP_GUI.md) |
-| 命令行 | `eh3d-updater --cli`，含 `status`、`install`、`update`、`check`、`clean-backups`、`restore-backup` 和 `evidence`；退出码 0、1、10（有可更新项）和 11（有项目无法检查） | [docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md) |
+| 命令行 | `eh3d-updater --cli`，含 `status`、`install`、`update`、`check`、`clean-backups`、`restore-backup`, `verify` 和 `evidence`；退出码 0、1、10（有可更新项）和 11（有项目无法检查） | [docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md) |
 | GitHub | `GET /users/<所有者>/repos`（用 `If-None-Match` 缓存）和每个候选的原始清单；不需要令牌 | `github_client.py` |
 | 工作区 | 工具旁边的文件夹、用于之前安装的 `<名称>.backup-xxxxxxxx`，以及用于证据日志的 `.eh3d-updater/evidence.jsonl` | `install.py`、`evidence.py` |
 | 设置 | `~/.eh3d_updater_settings.json`（语言、工作区、配置、保留的备份、签名策略） | `settings.py` |

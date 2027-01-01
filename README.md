@@ -80,6 +80,8 @@ The updater installs the signed releases of a folder, with no GitHub and no netw
 * **It never goes down a version unasked:** an older one needs `--version` and `--allow-downgrade`.
 * **Every install is written down:** each install, restore and refused release is one line of the evidence log of the install folder, and `evidence` checks it.
 * **Earlier versions are kept:** each version has its own folder, and `restore-backup` goes back. It never installs over a source checkout.
+* **A damaged installation can be found and repaired:** `verify <project>` compares the installed files with the list of what the release brought; `update <project> --reinstall` puts the version in use in place again, keeps what you added and sets the damaged copy aside.
+* **It does not update itself from git while it runs:** close it, run `git pull` in its folder and then `build.bat` (or `build.sh`) again. With the packaged releases, `update EH3D-UPDATER` installs the new version beside the one in use; start it from the new folder.
 * **Not tried for real:** it has been tested with releases made and signed by its tests; a release comes already built, so no build check is run.
 * **The same releases from GitHub:** `source --set releases` downloads the signed record of the newest release and, only when its signature is right, the files it names (HTTPS to GitHub only, with a size and time limit). Everything is then checked and installed as from a folder; what has no valid signature installs nothing.
 * **A new version that does not start does not stay:** each package is started before it takes its place (a short command of the program, with empty folders of its own and a time limit). When it fails, the version in use stays and the new one is kept in `.failed/`. A git checkout is checked after its update when `start_checks` names its command, and the previous folder is put back, also after a run that was cut. Nothing is deleted. A project with no known check (the Studio, firmware, Android) and a package built for another system are not started.
@@ -137,7 +139,7 @@ How the parts of this repository fit together: who uses it, what it holds and wh
 * **Preview before updating:** `update --preview` shows the candidate commit, its author, its signature state and the build and tool files it changes, then stops.
 * **Notify only:** `check` lists what could be updated, changes nothing and exits with 10 when something can (a desktop notification is optional).
 * **Backups with a limit:** the previous installation is kept as `<name>.backup-<8 hex digits>`; the newest 2 are kept by default and `clean-backups` prunes the rest.
-* **The manifests of the whole suite are checked every week:** a job of the CI (on every push and once a week) reads the manifest of every repository with the parser of this tool and fails, listing them, when one is rejected or has no readable version; a change of schema in one repository shows up in days.
+* **The manifests of the whole suite are checked by the CI:** a job of the CI (on every push and pull request) reads the manifest of every repository with the parser of this tool and fails, listing them, when one is rejected or has no readable version; a change of schema in one repository shows up in days.
 * **Kind to the network:** requests retry with backoff, a short `Retry-After` is waited out, the repository listing is cached with `If-None-Match` (a `304` costs no quota) and an unreachable GitHub falls back to the local state with a warning.
 
 ## 🔒 Security & Safety
@@ -163,7 +165,7 @@ How the parts of this repository fit together: who uses it, what it holds and wh
 | Interface | What it is | Where |
 |---|---|---|
 | Window | a Qt Quick window in eight languages (the default; needs the optional `PySide6` extra) | `qt_gui.py`, `qml/Main.qml`, [docs/QML_DESKTOP_GUI.md](docs/QML_DESKTOP_GUI.md) |
-| Command line | `eh3d-updater --cli` with `status`, `install`, `update`, `check`, `clean-backups`, `restore-backup` and `evidence`; exit codes 0, 1, 10 (something can be updated) and 11 (something could not be checked) | [docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md) |
+| Command line | `eh3d-updater --cli` with `status`, `install`, `update`, `check`, `clean-backups`, `restore-backup`, `verify` and `evidence`; exit codes 0, 1, 10 (something can be updated) and 11 (something could not be checked) | [docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md) |
 | GitHub | `GET /users/<owner>/repos` (cached with `If-None-Match`) and the raw manifest of each candidate; no token needed | `github_client.py` |
 | The workspace | the folders next to the tool, `<name>.backup-xxxxxxxx` for the previous installations and `.eh3d-updater/evidence.jsonl` for the evidence log | `install.py`, `evidence.py` |
 | Settings | `~/.eh3d_updater_settings.json` (language, workspace, profile, backups kept, signature policy) | `settings.py` |

@@ -4,6 +4,24 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **`verify <project>`** compares the files of an installed release with the list of what it brought, and **`update <project> --reinstall`** puts the version in use in place again, keeping what you added and setting the damaged copy aside.
+
+### Changed
+
+- **A build check without pytest ends with `tests=NOT_RUN`** in its last line instead of looking like a full pass.
+- **After a power cut, an update is kept when its service merely does not answer** (nothing may have started it), and you are told it could not be checked; an error answer still puts the previous installation back.
+
+### Fixed (robustness and wording)
+
+- **The record of an installation is forced to disk** before it replaces the old one, and what a cut run left behind (`.staging-*`, old `.download-*`) is removed by the next installation.
+- **A cut or unreadable answer from GitHub is a failed download** with its message, and an unexpected error no longer leaves the window busy.
+- **A failed attempt is written in the evidence log** also when it is the first one or the download never started.
+- **A release tag moved at the origin is said to have moved** instead of looking like a network failure, and a tag taken back there is not offered.
+- **The answers of `restore-backup` are in the language of the window,** the Spanish texts have their accents, and the window names the folders it left out because of a broken manifest.
+- **An empty or missing folder of releases points at `source --set releases`.**
+
 ### Security
 
 - **`install` and `update` ask before they touch anything,** also with source checkouts: the question names the project and the folder. `--yes` (or `EH3D_UPDATER_ASSUME_YES=1`) answers it; without a terminal and without it nothing is installed. A script that ran them unattended needs the option now.

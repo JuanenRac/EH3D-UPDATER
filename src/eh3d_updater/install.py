@@ -41,7 +41,7 @@ from .evidence import installed_state, record_attempt
 from .messages import coded
 from .project_manifest import ManifestValidationError, ProjectManifest, parse_manifest
 from .registry import ProjectEntry, github_repo_url
-from .signature import current_policy, release_candidate, unsigned_reason, verify_revision
+from .signature import current_policy, moved_release_tag, release_candidate, unsigned_reason, verify_revision
 
 def _health_check_url_for(entry: ProjectEntry) -> str | None:
     """The service a project declares (`service_port` and `service_health_path`, both), always on 127.0.0.1: what listens on this computer."""
@@ -272,6 +272,9 @@ def _fetch_candidate(path: Path, policy, *, capture: bool):   # noqa: ANN001, AN
         command.append("--tags")
     result = _run([*command, "origin", "HEAD"], cwd=path, capture_output=capture)
     if result.returncode != 0:
+        moved = moved_release_tag(path) if policy.release_tags else None
+        if moved is not None:
+            return InstallResult(False, coded("release_tag_moved", tag=moved), _command_output(result))
         return InstallResult(False, coded("fetch_failed", code=result.returncode), _command_output(result))
     resolved = subprocess.run(["git", "rev-parse", "FETCH_HEAD"], cwd=str(path), check=False, capture_output=True, text=True)
     sha = resolved.stdout.strip() if resolved.returncode == 0 else ""
@@ -1473,27 +1476,27 @@ def _restore_backup_locked(name: str, workspace_root: Path, backup: str | None) 
     if backup is not None:
         available = [folder for folder in available if folder.name == backup]
     if not available:
-        return InstallResult(False, f"no kept previous installation of {name} to restore" + (f" named {backup}" if backup else ""))
+        return InstallResult(False, coded("restore_none_named", name=name, backup=backup) if backup else coded("restore_none", name=name))
     chosen = available[0]
     manifest_file = chosen / "eh3d.project.json"
     try:
         restored = parse_manifest(manifest_file.read_text(encoding="utf-8"), expected_name=name)
     except (OSError, ValueError, ManifestValidationError) as exc:
-        return InstallResult(False, f"{chosen.name} is not a usable installation of {name}: {exc}")
+        return InstallResult(False, coded("restore_unusable", folder=chosen.name, name=name, error=str(exc)))
     before = installed_state(path)
     set_aside: Path | None = None
     if path.exists():
         try:
             _carry_over_releases(path, chosen)
         except (OSError, ShutilError) as exc:
-            return InstallResult(False, f"the releases in {path / 'dist'} could not be copied to {chosen.name} ({exc}); {path} was left as it was")
+            return InstallResult(False, coded("restore_releases_kept", releases=str(path / "dist"), folder=chosen.name, error=str(exc), path=str(path)))
         set_aside = workspace_root / f"{name}.backup-{uuid4().hex[:8]}"
         try:
             rollback.begin(workspace_root, name, backup=set_aside.name, health_url=None)
             path.rename(set_aside)
         except OSError as exc:
             rollback.end(workspace_root, name)
-            return InstallResult(False, f"the installation at {path} could not be set aside (is it open in a running program or a terminal?): {exc}")
+            return InstallResult(False, coded("restore_set_aside", path=str(path), error=str(exc)))
         try:
             os.utime(set_aside, None)
         except OSError:
@@ -1505,13 +1508,12 @@ def _restore_backup_locked(name: str, workspace_root: Path, backup: str | None) 
             try:
                 set_aside.rename(path)
             except OSError:
-                return InstallResult(False, f"restoring failed AND putting {path} back also failed; the installation that was in place is at {set_aside}: {exc}")
+                return InstallResult(False, coded("restore_both", path=str(path), folder=str(set_aside), error=str(exc)))
         rollback.end(workspace_root, name)
-        return InstallResult(False, f"could not restore {chosen.name} ({exc}); {path} was left as it was")
+        return InstallResult(False, coded("restore_failed", folder=chosen.name, error=str(exc), path=str(path)))
     rollback.end(workspace_root, name)
-    message = f"Restored {path} to v{restored.version} from {chosen.name}" + (
-        f"; the installation that was in place is kept at {set_aside}" if set_aside is not None else ""
-    )
+    done = {"path": str(path), "version": restored.version, "folder": chosen.name}
+    message = coded("restored", **done) if set_aside is None else coded("restored_kept", **done, kept=str(set_aside))
     record_attempt(
         workspace_root, project=name, before=before, after=installed_state(path), ok=True, message=message,
     )

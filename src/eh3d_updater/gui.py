@@ -564,6 +564,9 @@ class UpdaterGUI:
         self._append_log(self.t("log_local_scan"))
         local_discovery = discover_workspace(self.workspace_root)
         self.locals_ = list(local_discovery.projects)
+        for error in local_discovery.errors:
+            if not error.startswith("workspace does not exist"):
+                self._append_log(self.t("log_folder_ignored").format(detail=error))
         self.remotes = {}
         self._refresh_deploy_filter()
         self._update_summary()

@@ -296,11 +296,21 @@ def recover(root: Path) -> list[str]:
                 end(root, name)
             else:
                 problem = checkout_problem(name, path)
+                silent: str | None = None
                 if problem is None and data["health_url"]:
-                    problem = wait_for_service(data["health_url"])
+                    answer = wait_for_service(data["health_url"])
+                    # a service that answers with an error is a failure; one that does not answer may just not have been started since the cut
+                    if answer is not None and answer.startswith("HTTP "):
+                        problem = answer
+                    else:
+                        silent = answer
                 if problem is None:
                     end(root, name)
-                    done.append(f"{name}: the interrupted update starts and was kept")
+                    if silent is None:
+                        done.append(f"{name}: the interrupted update starts and was kept")
+                    else:
+                        done.append(f"{name}: the interrupted update was kept, but its service does not answer at {data['health_url']} ({silent}) and could not be "
+                                    f"checked: start it, and use `restore-backup {name}` if it does not work")
                 else:
                     failed = put_back(root, name)
                     done.append(f"{name}: restored the previous installation ({problem}); the failed one is in {failed}")

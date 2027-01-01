@@ -49,6 +49,7 @@ import stat
 import subprocess
 import tarfile
 import tempfile
+import time
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -262,9 +263,8 @@ def installed_names(target: Path) -> list[str]:
 
 
 def _write_state(project: Path, version: str, previous: list[str]) -> None:
-    temporary = project / f".{STATE_FILE}.{uuid4().hex}"
-    temporary.write_text(json.dumps({"format": 1, "name": project.name, "version": version, "previous": previous}, indent=2) + "\n", encoding="utf-8")
-    os.replace(temporary, project / STATE_FILE)
+    # forced to disk before it takes the place of the old one: a power cut leaves one of the two, never an empty file
+    rollback.write_json(project / STATE_FILE, {"format": 1, "name": project.name, "version": version, "previous": previous})
 
 
 # -- checking a release -----------------------------------------------------
@@ -532,14 +532,16 @@ def install(
     *,
     version: str | None = None,
     allow_downgrade: bool = False,
+    reinstall: bool = False,
     progress: ProgressCallback | None = None,
 ) -> InstallResult:
-    """Installs the newest release of `name` (or `version`) into the install folder. Never raises: a failure is a result, and what was installed stays in use."""
+    """Installs the newest release of `name` (or `version`) into the install folder. Never raises: a failure is a result, and what was installed stays in use.
+    `reinstall` puts the version in use in place again from its release; the damaged copy is set aside, never deleted."""
     root = root if root is not None else packages_root()
     target = target if target is not None else install_dir()
     before = _version_in_use(target, name)
     try:
-        result = _install(name, root, target, version, allow_downgrade, progress)
+        result = _install(name, root, target, version, allow_downgrade, reinstall, progress)
     except InstallError as exc:
         result = InstallResult(False, exc.args[0] if exc.args else str(exc))
     except OSError as exc:
@@ -555,14 +557,18 @@ def _version_in_use(target: Path, name: str) -> str | None:
 
 def _note(target: Path, name: str, before: str | None, result: InstallResult) -> None:
     """One line of the evidence log (evidence.py) of the install folder for an install or a restore that changed something or
-    failed. Nothing is written when the install folder was never made, and writing never raises."""
+    failed. A first attempt that fails makes the install folder to hold its line, and writing never raises."""
     after = _version_in_use(target, name)
-    if not target.is_dir() or (result.ok and before == after):
+    if result.ok and (before == after or not target.is_dir()):
+        return
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+    except OSError:
         return
     record_attempt(target, project=name, before={"version": before}, after={"version": after}, ok=result.ok, message=result.message)
 
 
-def _install(name: str, root: Path | None, target: Path, version: str | None, allow_downgrade: bool, progress: ProgressCallback | None) -> InstallResult:
+def _install(name: str, root: Path | None, target: Path, version: str | None, allow_downgrade: bool, reinstall: bool, progress: ProgressCallback | None) -> InstallResult:
     _checkpoint(progress, "preflight", "cp_pkg_find", path=str(root))
     release = find_release(root, name, version)
     project = target / name
@@ -570,9 +576,10 @@ def _install(name: str, root: Path | None, target: Path, version: str | None, al
         raise InstallError(coded("pkg_target_is_checkout", path=str(project)))
     with workspace_lock(target):
         _heal_set_aside(project)
+        _drop_leftovers(target, project)
         current = installed(target, name)
         if current is not None:
-            if version_key(release.version) == version_key(current.version):
+            if version_key(release.version) == version_key(current.version) and not reinstall:
                 notes = []
                 if current.rebuilt:
                     _write_state(project, current.version, list(current.previous))
@@ -617,7 +624,9 @@ def _install(name: str, root: Path | None, target: Path, version: str | None, al
             if current is not None and current.rebuilt:
                 notes.append(coded("pkg_state_rebuilt", name=name, version=current.version))
             if current is not None:
-                carried, left = _carry_user_files(current.folder, content, shipped)
+                # when the same version is put in place again, a file of the release that differs is the damage: only what was added is carried over
+                repairing = current.version == release.version
+                carried, left = _carry_user_files(current.folder, content, shipped, added_only=repairing)
                 if carried:
                     notes.append(coded("pkg_carried", old=current.version, version=release.version, files=_shown(carried)))
                 if left:
@@ -629,7 +638,7 @@ def _install(name: str, root: Path | None, target: Path, version: str | None, al
                 aside = project / f"{release.version}.old-{uuid4().hex[:8]}"
                 destination.rename(aside)
                 # what was written while that copy was in use stays in it: say so
-                changed = _user_files(aside)
+                changed = [] if current is not None and current.version == release.version else _user_files(aside)
                 if changed:
                     notes.append(coded("pkg_left", version=release.version, folder=str(aside), files=_shown(changed)))
             try:
@@ -640,7 +649,7 @@ def _install(name: str, root: Path | None, target: Path, version: str | None, al
                     aside.rename(destination)
                 raise
             previous = [item for item in (current.previous if current else ()) if item != release.version]
-            if current is not None:
+            if current is not None and current.version != release.version:
                 previous = [item for item in previous if item != current.version] + [current.version]
             _write_state(project, release.version, previous)
         finally:
@@ -686,6 +695,21 @@ def _shipped_marks(folder: Path) -> dict[str, str] | None:
     return data if isinstance(data, dict) else None
 
 
+def verify_installed(target: Path, name: str) -> tuple[Installed, list[str], list[str]]:
+    """The version in use of `name` against the list of what its release brought: the files that are missing and those that differ. Changes nothing.
+    Raises InstallError when it is not installed or was installed without the list."""
+    current = installed(target, name)
+    if current is None:
+        raise InstallError(coded("pkg_verify_not_installed", name=name))
+    shipped = _shipped_marks(current.folder)
+    if shipped is None:
+        raise InstallError(coded("pkg_verify_no_list", name=name, version=current.version))
+    found = _file_marks(current.folder)
+    missing = sorted(item for item in shipped if item not in found)
+    changed = sorted(item for item, mark in shipped.items() if item in found and found[item] != mark)
+    return current, missing, changed
+
+
 def _user_files(folder: Path) -> list[str]:
     """The files of an installed version that were added or changed since it was installed."""
     shipped = _shipped_marks(folder)
@@ -694,7 +718,7 @@ def _user_files(folder: Path) -> list[str]:
     return sorted(name for name, mark in _file_marks(folder).items() if shipped.get(name) != mark)
 
 
-def _carry_user_files(old: Path, new: Path, shipped_now: dict[str, str]) -> tuple[list[str], list[str]]:
+def _carry_user_files(old: Path, new: Path, shipped_now: dict[str, str], *, added_only: bool = False) -> tuple[list[str], list[str]]:
     """Copies into `new` what the person (or the program) added or changed in `old`, without replacing anything the new release
     changed itself. Returns the names copied and the names left behind. `old` is only read."""
     before = _shipped_marks(old)
@@ -709,6 +733,9 @@ def _carry_user_files(old: Path, new: Path, shipped_now: dict[str, str]) -> tupl
                 left.append(name)
             continue
         if before.get(name) == mark or shipped_now.get(name) == mark:
+            continue
+        if added_only and name in shipped_now:
+            left.append(name)
             continue
         destination = new / name
         replaces_nothing = name not in shipped_now and not os.path.lexists(destination)
@@ -738,6 +765,24 @@ def _heal_set_aside(project: Path) -> None:
                 folder.rename(project / version)
             except OSError:
                 pass
+
+
+#: A download folder older than this belongs to a run that was cut: no download lasts that long.
+_ABANDONED_DOWNLOAD_S = 2 * 86400
+
+
+def _drop_leftovers(target: Path, project: Path) -> None:
+    """What a run that was cut left behind. Called with the lock held, so no `.staging-*` is in use; a download is made before the lock is taken, so only an
+    old one is removed."""
+    for folder in project.glob(".staging-*"):
+        shutil.rmtree(folder, ignore_errors=True)
+    for folder in target.glob(".download-*"):
+        try:
+            abandoned = time.time() - folder.stat().st_mtime > _ABANDONED_DOWNLOAD_S
+        except OSError:
+            continue
+        if abandoned:
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 def _try_start(name: str, version: str, content: Path, current: Installed | None, progress: ProgressCallback | None) -> None:

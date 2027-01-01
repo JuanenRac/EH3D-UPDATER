@@ -12,6 +12,7 @@ package. The record is downloaded and verified first, and only then the files it
 Only https addresses of GitHub are asked, redirects included, and the GitHub API is not used (no quota, no token). Standard library only."""
 from __future__ import annotations
 
+import http.client
 import re
 import tempfile
 import time
@@ -80,8 +81,8 @@ def latest_version(name: str) -> str | None:
         if error.code == 404:
             return None
         raise InstallError(coded("rel_download_failed", name=name, error=f"HTTP {error.code}")) from None
-    except OSError as error:
-        raise InstallError(coded("rel_download_failed", name=name, error=str(error)[:200])) from None
+    except (OSError, http.client.HTTPException) as error:
+        raise InstallError(coded("rel_download_failed", name=name, error=str(error)[:200] or type(error).__name__)) from None
     found = _TAG.search(address)
     return found.group(1) if found else None
 
@@ -109,6 +110,10 @@ def _download(address: str, target: Path, limit: int) -> None:
         if error.code == 404:
             raise _Missing from None
         raise OSError(f"HTTP {error.code}") from None
+    except http.client.HTTPException as error:
+        # a reply cut in the middle or not HTTP at all: not an OSError by itself
+        partial.unlink(missing_ok=True)
+        raise OSError(f"{target.name}: the answer was cut or not understood ({type(error).__name__})") from None
     except BaseException:
         partial.unlink(missing_ok=True)
         raise
@@ -156,27 +161,32 @@ def install(
     *,
     version: str | None = None,
     allow_downgrade: bool = False,
+    reinstall: bool = False,
     progress: ProgressCallback | None = None,
 ) -> InstallResult:
     """Downloads the latest release of `name` (or `version`) and installs it as `packages.install` does. Never raises; the downloads are removed."""
     target = target if target is not None else packages.install_dir()
+    before = packages._version_in_use(target, name)
     try:
         wanted = version or latest_version(name)
         if wanted is None:
-            return InstallResult(False, coded("rel_no_release", name=name))
+            raise InstallError(coded("rel_no_release", name=name))
         current = packages.installed(target, name)
-        if current is not None and packages._VERSION.match(wanted) and packages.version_key(wanted) == packages.version_key(current.version):
+        if current is not None and not reinstall and packages._VERSION.match(wanted) and packages.version_key(wanted) == packages.version_key(current.version):
             return InstallResult(True, coded("pkg_up_to_date", name=name, version=current.version))
         if current is not None and packages._VERSION.match(wanted) and packages.version_key(wanted) < packages.version_key(current.version) and not (allow_downgrade and version):
-            return InstallResult(False, coded("pkg_downgrade", name=name, candidate=wanted, installed=current.version))
+            raise InstallError(coded("pkg_downgrade", name=name, candidate=wanted, installed=current.version))
         target.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix=".download-", dir=target, ignore_cleanup_errors=True) as folder:
             fetch(name, wanted, Path(folder), progress=progress)
-            return packages.install(name, Path(folder), target, version=version, allow_downgrade=allow_downgrade, progress=progress)
+            return packages.install(name, Path(folder), target, version=version, allow_downgrade=allow_downgrade, reinstall=reinstall, progress=progress)
     except InstallError as exc:
-        return InstallResult(False, exc.args[0] if exc.args else str(exc))
+        result = InstallResult(False, exc.args[0] if exc.args else str(exc))
     except OSError as exc:
-        return InstallResult(False, coded("pkg_copy_failed", name=name, error=str(exc)))
+        result = InstallResult(False, coded("pkg_copy_failed", name=name, error=str(exc)))
+    # only what never reached `packages.install` ends here, and that one writes its own line
+    packages._note(target, name, before, result)
+    return result
 
 
 def check(name: str, version: str | None = None) -> tuple[str, list[packages.RecordFile]]:

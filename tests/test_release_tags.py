@@ -88,6 +88,7 @@ def test_an_annotated_tag_without_a_signature_is_refused(tmp_path: Path, monkeyp
 def test_a_lightweight_tag_is_refused(tmp_path: Path):
     remote = make_remote(tmp_path)
     git("tag", "v1.0.0", cwd=remote.checkout)
+    git("push", "origin", "v1.0.0", cwd=remote.checkout)
     found = release_candidate(remote.checkout, SignaturePolicy(True, release_tags=True))
     assert isinstance(found, str) and "lightweight" in found
 
@@ -110,6 +111,7 @@ def test_the_built_in_key_refuses_a_tag_signed_with_any_other_key(tmp_path: Path
     other, _ = _key(tmp_path, "other")
     remote = make_remote(tmp_path)
     git("-c", "gpg.format=ssh", "-c", f"user.signingkey={other}", "tag", "-s", "v1.0.0", "-m", "v1.0.0", cwd=remote.checkout)
+    git("push", "origin", "v1.0.0", cwd=remote.checkout)
     found = release_candidate(remote.checkout, SignaturePolicy(True, release_tags=True))
     assert isinstance(found, str) and "v1.0.0" in found
 

@@ -9,9 +9,18 @@ requires signed commits does not see unrelated tests fail on unsigned test
 repositories. git also runs without the machine's global/system config, so
 a developer's own commit-signing or hook settings cannot change what the
 tests see."""
+import os
+import shutil
+
 import pytest
 
 from eh3d_updater import github_client, settings
+
+
+def pytest_sessionstart(session):   # noqa: ANN001, ARG001 - the hook of pytest
+    """Without ssh-keygen the tests of the signed releases skip. On the CI that would pass without having checked them, so it stops there."""
+    if os.environ.get("GITHUB_ACTIONS") == "true" and shutil.which("ssh-keygen") is None:
+        pytest.exit("ssh-keygen is missing: the tests of the signed releases would all be skipped", returncode=1)
 
 
 @pytest.fixture(autouse=True)

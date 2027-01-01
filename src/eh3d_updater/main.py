@@ -410,6 +410,13 @@ def cmd_evidence(args: argparse.Namespace) -> int:
     return 1 if problems else 0
 
 
+def cmd_verify(args: argparse.Namespace) -> int:
+    if not _from_packages():
+        print("`verify` checks an installed release; a git checkout is compared with `git status`.", file=sys.stderr)
+        return 1
+    return packages_cli.verify(args)
+
+
 def cmd_install(args: argparse.Namespace) -> int:
     return _install_or_update(args, expect_installed=False)
 
@@ -421,8 +428,8 @@ def cmd_update(args: argparse.Namespace) -> int:
 def _install_or_update(args: argparse.Namespace, *, expect_installed: bool) -> int:
     if _from_packages():
         return packages_cli.install_or_update(args, expect_installed=expect_installed)
-    if getattr(args, "version", None) or getattr(args, "allow_downgrade", False):
-        print("--version and --allow-downgrade belong to the folder of releases (`source --set packages`).", file=sys.stderr)
+    if getattr(args, "version", None) or getattr(args, "allow_downgrade", False) or getattr(args, "reinstall", False):
+        print("--version, --allow-downgrade and --reinstall belong to the packaged releases (`source --set packages`).", file=sys.stderr)
         return 1
     if getattr(args, "accept_unavailable_validation", False):
         # An explicit, per-run opt-in: the install still refuses by default.
@@ -601,6 +608,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--accept-unavailable-validation", action="store_true",
         help="Go on when the project's build check says it cannot validate here (a missing tool). Without this flag such an install is refused.",
     )
+    update_p.add_argument("--reinstall", action="store_true", help="Folder of releases only: put the version in use in place again (a damaged installation); the old copy is set aside.")
     update_p.set_defaults(func=cmd_update)
 
     for sub in (install_p, update_p):
@@ -650,6 +658,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     signature_p.add_argument("--set", choices=("release", "warn", "require"), help="Save this choice in the settings file (the environment variable EH3D_UPDATER_REQUIRE_SIGNED wins over it).")
     signature_p.set_defaults(func=cmd_signature)
+
+    verify_p = subparsers.add_parser("verify", help="Folder of releases only: check that the files of an installed release are all there and unchanged.")
+    verify_p.add_argument("project", help="Exact project name.")
+    verify_p.add_argument("--workspace", help="Install folder (default: the one of `source`).")
+    verify_p.set_defaults(func=cmd_verify)
 
     evidence_p = subparsers.add_parser("evidence", help="Verify the hash chain of the evidence log, optionally exporting it as one JSON file.")
     evidence_p.add_argument("--workspace", help="Workspace root (default: this tool's own parent directory).")

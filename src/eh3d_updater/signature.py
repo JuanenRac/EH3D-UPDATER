@@ -218,6 +218,39 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
 
 
+def _published_tags(repo: Path) -> dict[str, str] | None:
+    """The release tags the origin has now, each with the object it names there; None when the origin cannot be asked."""
+    try:
+        listed = _git(repo, "ls-remote", "--tags", "origin")
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if listed.returncode != 0:
+        return None
+    found: dict[str, str] = {}
+    for line in listed.stdout.splitlines():
+        sha, _, ref = line.partition("\t")
+        name = ref.strip().removeprefix("refs/tags/")
+        if _RELEASE_NAME.fullmatch(name):
+            found[name] = sha.strip()
+    return found
+
+
+def moved_release_tag(repo: Path) -> str | None:
+    """The newest release tag that names something else at the origin than in this checkout, or None. `git fetch --tags` refuses to replace it."""
+    published = _published_tags(repo)
+    if not published:
+        return None
+    moved = []
+    for name, sha in published.items():
+        try:
+            local = _git(repo, "rev-parse", "--verify", "--quiet", f"refs/tags/{name}")
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        if local.returncode == 0 and local.stdout.strip() != sha:
+            moved.append(name)
+    return max(moved, key=_release_order) if moved else None
+
+
 def release_candidate(repo: Path, policy: SignaturePolicy) -> tuple[str, str] | str:
     """The newest release tag of `repo` (`vX.Y.Z`, by version) and the commit it names, when the tag is an annotated tag that carries an SSH signature made with
     the release key; otherwise why it is refused (a coded message). Only the newest tag is taken: an older signed tag is never installed in its place, and a newer
@@ -227,6 +260,10 @@ def release_candidate(repo: Path, policy: SignaturePolicy) -> tuple[str, str] | 
     except (OSError, subprocess.TimeoutExpired) as exc:
         return coded("release_tag_unsigned", tag="?", reason=f"could not run git tag: {exc}")
     tags = [line.strip() for line in listed.stdout.splitlines() if _RELEASE_NAME.fullmatch(line.strip())] if listed.returncode == 0 else []
+    published = _published_tags(repo)
+    if published is not None:
+        # a tag taken back at the origin stays in the checkout after a fetch: it is not offered any more
+        tags = [name for name in tags if name in published]
     if not tags:
         return coded("release_no_tag")
     tag = max(tags, key=_release_order)

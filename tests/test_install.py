@@ -27,29 +27,6 @@ from eh3d_updater.registry import ProjectEntry
 _SDK_SRC = Path(__file__).resolve().parents[2] / "HYDRA-UMC-SDK" / "clients" / "python" / "src"
 
 
-def _reload_install_with_sdk_on_path():
-    """Adds the sibling SDK's src/ to sys.path and reloads eh3d_updater.install
-    so its own module-level `_HAS_DURABLE_JOURNAL` try/except re-runs and
-    succeeds - the only way to exercise that branch, since it's decided
-    once at import time. Returns the reloaded module; caller is
-    responsible for restoring the original state via
-    `_reload_install_without_sdk()` once done, so later tests in this
-    same file see the real, default (no-SDK) behavior again."""
-    sys.path.insert(0, str(_SDK_SRC))
-    for name in ("hydra_umc_sdk", "hydra_umc_sdk.promotion_journal"):
-        sys.modules.pop(name, None)
-    return importlib.reload(install)
-
-
-def _reload_install_without_sdk():
-    if str(_SDK_SRC) in sys.path:
-        sys.path.remove(str(_SDK_SRC))
-    for name in list(sys.modules):
-        if name == "hydra_umc_sdk" or name.startswith("hydra_umc_sdk."):
-            del sys.modules[name]
-    return importlib.reload(install)
-
-
 def entry() -> ProjectEntry:
     return ProjectEntry("HYDRA-UMC-EXAMPLE", "python", "pyproject.toml", r"(\d+)\.(\d+)\.(\d+)")
 
@@ -496,7 +473,7 @@ def test_update_refuses_when_a_real_tracked_file_has_an_uncommitted_edit(tmp_pat
     # must still be sitting in the ORIGINAL checkout's own working tree,
     # never moved aside to .backup.
     assert (local / "tracked.txt").read_text(encoding="utf-8") == "USER_UNCOMMITTED\n"
-    assert not (tmp_path / f"{entry().name}.backup").exists(), "a refused update must never rename anything aside"
+    assert not list(tmp_path.glob(f"{entry().name}.backup-*")), "a refused update must never rename anything aside"
 
 
 def test_tracked_dirty_paths_raises_when_git_status_itself_fails(tmp_path: Path):
@@ -552,7 +529,7 @@ def test_update_build_failure_leaves_the_previous_installation_completely_untouc
     build_result = run_build_script(entry(), tmp_path)
     assert build_result.ok, "the untouched previous installation must still build successfully"
 
-    assert not (tmp_path / f"{entry().name}.backup").exists()
+    assert not list(tmp_path.glob(f"{entry().name}.backup-*"))
     assert not list(tmp_path.glob(f".{entry().name}.update-*"))
 
 
@@ -584,7 +561,7 @@ def test_update_without_verify_build_restores_the_old_in_place_merge_behavior(tm
     assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=local, text=True).strip() == new_head
     # No staging clone, no backup - verify_build=False is the plain,
     # pre-existing in-place merge, unchanged.
-    assert not (tmp_path / f"{entry().name}.backup").exists()
+    assert not list(tmp_path.glob(f"{entry().name}.backup-*"))
     assert not list(tmp_path.glob(f".{entry().name}.update-*"))
 
 

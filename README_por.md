@@ -80,6 +80,8 @@ O atualizador instala as versões assinadas de uma pasta, sem o GitHub e sem red
 * **Nunca desce de versão sem pedido:** uma anterior precisa de `--version` e `--allow-downgrade`.
 * **Cada instalação fica registada:** cada instalação, reposição e release recusada é uma linha do registo de evidências da pasta de instalação, e `evidence` verifica-o.
 * **As versões anteriores são conservadas:** cada versão tem a sua pasta e `restore-backup` volta atrás. Nunca instala por cima de um repositório de código.
+* **Uma instalação danificada é detetada e reparada:** `verify <projeto>` compara os ficheiros instalados com a lista do que a versão trouxe; `update <projeto> --reinstall` volta a colocar a versão em uso, conserva o que acrescentou e afasta a cópia danificada.
+* **Não se atualiza a si próprio a partir do git enquanto está a correr:** feche-o, execute `git pull` na sua pasta e depois `build.bat` (ou `build.sh`) outra vez. Com as versões empacotadas, `update EH3D-UPDATER` instala a versão nova ao lado da que está em uso; arranque-a a partir da pasta nova.
 * **Ainda não experimentado a sério:** foi testado com versões feitas e assinadas pelos seus testes; uma versão já vem compilada, por isso não corre nenhuma verificação de compilação.
 * **As mesmas versões a partir do GitHub:** `source --set releases` transfere o registo assinado da versão mais recente e, só quando a assinatura está correta, os ficheiros que ele indica (apenas HTTPS para o GitHub, com limite de tamanho e de tempo). Depois tudo é verificado e instalado como a partir de uma pasta; o que não tem assinatura válida não instala nada.
 * **Uma versão nova que não arranca não fica:** cada pacote é arrancado antes de ocupar o seu lugar (um comando curto do programa, com pastas próprias vazias e um limite de tempo). Se falhar, mantém-se a versão em uso e a nova fica em `.failed/`. Um clone git é verificado depois de atualizado quando `start_checks` indica o seu comando, e a pasta anterior é reposta, também após uma execução cortada. Nada é apagado. Os projetos sem verificação conhecida (Studio, firmware, Android) e os pacotes de outro sistema não são arrancados.
@@ -137,7 +139,7 @@ Como as partes deste repositório se encaixam: quem o usa, o que contém e de qu
 * **Pré-visualização antes de atualizar:** `update --preview` mostra o commit candidato, o seu autor, o estado da sua assinatura e os ficheiros de compilação e ferramentas que altera, e pára.
 * **Só notificar:** `check` lista o que se poderia atualizar, não altera nada e termina com 10 quando há algo (uma notificação de ambiente de trabalho é opcional).
 * **Cópias de segurança com limite:** a instalação anterior fica como `<nome>.backup-<8 dígitos hex>`; por omissão guardam-se as 2 mais recentes e `clean-backups` poda o resto.
-* **Os manifestos de toda a suite são verificados todas as semanas:** um trabalho da CI (em cada push e uma vez por semana) lê o manifesto de cada repositório com o analisador desta ferramenta e falha, listando-os, quando um é rejeitado ou não tem uma versão legível; uma mudança de esquema num repositório nota-se em dias.
+* **Os manifestos de toda a suite são verificados pela CI:** um trabalho da CI (em cada push e pull request) lê o manifesto de cada repositório com o analisador desta ferramenta e falha, listando-os, quando um é rejeitado ou não tem uma versão legível; uma mudança de esquema num repositório nota-se em dias.
 * **Simpático com a rede:** os pedidos são repetidos com espera, um `Retry-After` curto é esperado, a lista de repositórios é guardada em cache com `If-None-Match` (um `304` não gasta quota) e um GitHub inalcançável recua para o estado local com um aviso.
 
 ## 🔒 Segurança e proteção
@@ -163,7 +165,7 @@ Como as partes deste repositório se encaixam: quem o usa, o que contém e de qu
 | Interface | O que é | Onde |
 |---|---|---|
 | Janela | uma janela Qt Quick em oito idiomas (a predefinida; precisa do extra opcional `PySide6`) | `qt_gui.py`, `qml/Main.qml`, [docs/QML_DESKTOP_GUI.md](docs/QML_DESKTOP_GUI.md) |
-| Linha de comandos | `eh3d-updater --cli` com `status`, `install`, `update`, `check`, `clean-backups`, `restore-backup` e `evidence`; códigos de saída 0, 1, 10 (algo pode ser atualizado) e 11 (algo não pôde ser verificado) | [docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md) |
+| Linha de comandos | `eh3d-updater --cli` com `status`, `install`, `update`, `check`, `clean-backups`, `restore-backup`, `verify` e `evidence`; códigos de saída 0, 1, 10 (algo pode ser atualizado) e 11 (algo não pôde ser verificado) | [docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md) |
 | GitHub | `GET /users/<proprietário>/repos` (em cache com `If-None-Match`) e o manifesto em bruto de cada candidato; não é preciso token | `github_client.py` |
 | A área de trabalho | as pastas junto à ferramenta, `<nome>.backup-xxxxxxxx` para as instalações anteriores e `.eh3d-updater/evidence.jsonl` para o registo de evidências | `install.py`, `evidence.py` |
 | Definições | `~/.eh3d_updater_settings.json` (idioma, área de trabalho, perfil, cópias guardadas, política de assinaturas) | `settings.py` |
