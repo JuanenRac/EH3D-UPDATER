@@ -24,11 +24,11 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**Honesty check - what actually runs today:** a command line and a Qt Quick window that find the EH3D repositories through their `eh3d.project.json` manifests, compare each local checkout with GitHub and install or update one at a time after a confirmation. The update is cloned, merged without force and built and checked in a staging clone first, and the previous installation is kept as a backup. It is the updater of the other ecosystems of the family with the names of EH3D, with 917 tests that run on a computer with a fake GitHub and local repositories. It has not been used for real work yet and has never installed or updated a project from the real GitHub.
+**Honesty check - what actually runs today:** a command line and a Qt Quick window that find the EH3D repositories through their `eh3d.project.json` manifests, compare each local checkout with GitHub and install or update one at a time after a confirmation. The update is cloned, merged without force and built and checked in a staging clone first, and the previous installation is kept as a backup. It is the updater of the other ecosystems of the family with the names of EH3D, with 940 tests that run on a computer with a fake GitHub and local repositories. It has not been used for real work yet and has never installed or updated a project from the real GitHub.
 
 ---
 
-> **Safety and security status:** it replaces files on your machine and runs the build check of what it installs, so it only does so after an explicit confirmation, never over a checkout that has local changes, and it records every attempt in an evidence log that carries no secrets. It checks the signature of a commit only if you choose that policy; it is not a safety system and controls no machine.
+> **Safety and security status:** it replaces files on your machine and runs the build check of what it installs, so it only does so after an explicit confirmation, never over a checkout that has local changes, and it records every attempt in an evidence log that carries no secrets. By default it installs only a signed release; it is not a safety system and controls no machine.
 
 ## 📋 At a glance
 
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | Version | `0.1.7` |
 | Maturity | Functional |
-| Tests | 917 |
+| Tests | 940 |
 | Stack | Python 3.10+ / PySide6 / Qt Quick |
 | On real hardware | Not applicable: it runs on the PC of the person using it |
 
@@ -51,11 +51,11 @@ Each line is one part of this repository and the light says how far it is today.
 | Area | State | What it means here |
 |---|---|---|
 | Software | 🟡 | A command line and a Qt Quick window find the EH3D repositories by their manifests, compare them with GitHub and install or update one at a time, with a staging clone and a backup of the previous installation. |
-| Tests | 🟡 | 917 tests pass (`pytest`), with a fake GitHub and local repositories (no network); some of them are skipped when a sibling checkout they need is missing. A campaign with a fixed seed makes one command of an update fail at a chosen step, in two ways, and checks that the installation is never left half updated and that the next run finishes the update. |
+| Tests | 🟡 | 940 tests pass (`pytest`), with a fake GitHub and local repositories (no network); some of them are skipped when a sibling checkout they need is missing. A campaign with a fixed seed makes one command of an update fail at a chosen step, in two ways, and checks that the installation is never left half updated and that the next run finishes the update. |
 | Discovery | 🟡 | Public repositories are only candidates: a project joins the ecosystem when its root `eh3d.project.json` validates and says `EH3D`; tested against a fake listing, not run against the real GitHub. |
 | Real use | 🟠 | It has not been used for real work yet and has never installed or updated a project from the real GitHub; only a few EH3D repositories exist to be installed. |
 | Interface | 🟡 | The window works in eight languages and its Python bridge is covered by tests; the command line needs only the standard library. |
-| Security | 🟡 | Nothing changes without a confirmation or over a checkout with local changes, merges never force, and an evidence log shows edited or reordered lines; the signed-commit policy is optional and there has been no independent review. |
+| Security | 🟡 | Nothing changes without a confirmation or over a checkout with local changes, merges never force, and an evidence log shows edited or reordered lines; by default only a signed release is installed (`signature --set warn` relaxes it), and there has been no independent review. |
 | Integration | 🟡 | ELECTRO-HOBBY-3D-UPDATER hands the EH3D projects over to it; that hand-over has not been run against a real checkout. |
 | Real hardware | 🟡 | Not applicable: it runs on the PC of the person using it. |
 | Documentation | 🟡 | README in eight languages, the command-line reference and the guide to the window. |
@@ -64,7 +64,7 @@ Each line is one part of this repository and the light says how far it is today.
 
 * **It finds the projects by their manifests:** the public repositories of the owner on GitHub are only a list of candidates; one is a project when its root `eh3d.project.json` validates and declares the ecosystem `EH3D`, so a new repository appears by having a manifest and nothing in this tool lists the projects. Locally, a folder name alone is never enough to join the ecosystem.
 * **It compares the machine with GitHub:** for each project it reads the version of the local checkout and the one on the default branch of GitHub, and says whether it is installed, up to date, outdated or has new commits (an equal version with new commits is noticed with one `git ls-remote`).
-* **It installs and updates one project at a time, after a confirmation:** the replacement is built and checked in a staging clone before the live installation is touched, and the previous one is kept as a backup that can be restored from the window or with `restore-backup`.
+* **It installs and updates one project at a time, after a confirmation:** the replacement is built and checked in a staging clone before the live installation is touched, and the previous one is kept as a backup that can be restored from the window or with `restore-backup`. Files you added or changed in an installed release are carried to the new one; an update is refused when the disk has no room for it, or when a checkout holds stashes or commits of your own.
 * **Batches are confirmed too:** *Install all missing* and *Update all outdated* are separate, sequential actions through the same safety path. Nothing updates in the background.
 * **An evidence log and an optional signed-commit policy:** every attempt is written to a log that can be checked later for edited, removed or reordered lines.
 * **Station profiles:** a named profile lists the projects a machine works with, and the window and the commands follow it.
@@ -144,11 +144,11 @@ How the parts of this repository fit together: who uses it, what it holds and wh
 
 | Threat | Defense |
 |---|---|
-| An unwanted or surprise update | nothing runs in the background: `install` and `update` take one project name and a confirmation, and the batch buttons of the window are separate, sequential and confirmed |
+| An unwanted or surprise update | nothing runs in the background: `install` and `update` take one project name and a confirmation (on the command line a question, or `--yes`; without a terminal nothing is installed without it), and the batch buttons of the window are separate, sequential and confirmed |
 | A broken candidate replacing a working installation | the candidate is cloned, merged without force, built and checked in a staging clone; the live folder is swapped with two renames only afterwards, and the previous one is kept as a backup you can restore |
 | Losing local work | a checkout with local changes or a diverged branch is never replaced: the update fails loudly |
 | A repository that pretends to be part of the suite | a repository joins only when its root manifest validates and declares `EH3D`; a candidate with a lower version than the installed one is refused |
-| A commit of unknown origin | optional policy: with `EH3D_UPDATER_REQUIRE_SIGNED=1` (or the setting) and an allowed-signers file a commit must be signed; by default an unsigned one is installed with a warning, and `update --preview` shows the signature state first |
+| A commit of unknown origin | by default only a release signed with the release key is installed; `warn` installs the branch and says when it is not signed, `require` (or `EH3D_UPDATER_REQUIRE_SIGNED=1`) with an allowed-signers file refuses an unsigned commit; `update --preview` shows the signature state first |
 | Tampering with the record of what happened | every install or update attempt is one line of an evidence log that carries the hash of the line before it; `evidence` verifies the chain and exits 1 when a line was edited, removed or reordered Limit: the chain has no key and no outside anchor, so removing the last lines (or recalculating the whole chain) is not detected. The chain detects accidents, not attacks: it is a record against mistakes, not a defence against someone who edits the files on purpose. |
 | Leaking secrets | the evidence log carries no secrets; GitHub is read with no token (an optional `GITHUB_TOKEN` only raises the rate limit); the tool never prints it |
 | A validation script that cannot run here | an install that cannot be validated because a tool is missing is refused unless you accept it (the setting `validation_unavailable` or `EH3D_UPDATER_ACCEPT_UNAVAILABLE_VALIDATION=1`) |
@@ -156,7 +156,7 @@ How the parts of this repository fit together: who uses it, what it holds and wh
 | A new version that does not start | it is started before it takes its place and, if it fails, the version in use stays; this shows that it loads, not that it works |
 | A download that was altered | only HTTPS to GitHub; the record and each package need a valid signature of the release key, otherwise nothing is installed |
 
-**What is not defended:** the build script of an installed project is that project's own code and runs with your rights, so install only what you trust; unsigned commits are accepted by default; and the tool has had no independent review. Report a vulnerability privately (see [SECURITY.md](SECURITY.md)).
+**What is not defended:** the build script of an installed project is that project's own code and runs with your rights, so install only what you trust; with the `warn` policy an unsigned revision is installed; and the tool has had no independent review. Report a vulnerability privately (see [SECURITY.md](SECURITY.md)).
 
 ## 🔌 Interfaces
 
@@ -207,11 +207,11 @@ You need Python 3.10 or newer; the window also needs PySide6 (`pip install ".[gu
 
 To take a picture of the window without opening it by hand, run it with `--shot FILE.png` (also `--size WxH`, `--wait MS`, `--lang CODE`, `--workspace DIR`, `--replace`): it opens at that size, saves the PNG, keeps no settings and closes by itself (exit code 0 when the file was written, 1 when it was not, 2 for wrong arguments). `--wait MS` is the time in milliseconds the window is given to draw (1500 by default); the window shows an empty workspace (or the folder of `--workspace`), asks nothing of GitHub and writes no log.
 
-`run.sh` / `run.bat` without `--cli` open the window. `install` and `update` ask for a confirmation before they touch anything, and always take one project name.
+`run.sh` / `run.bat` without `--cli` open the window. `install` and `update` ask for a confirmation before they touch anything (`--yes` answers it for scripts), and always take one project name.
 
 ## 🧪 Testing
 
-The suite has 917 tests that pass (`pytest tests`), and six more that are skipped when a sibling checkout they need is not next to this one. They run with a fake GitHub and local repositories, with no network, and cover the manifest contract, the discovery, the version and commit comparison, install and update with the staging clone and the refusals (local changes, a diverged branch, a lower version, an invalid manifest, a failing build), backups and restore, the evidence chain, the signature policy, the settings and profiles, the messages and the eight languages of the window, and the Python bridge of the window (offscreen). A test also checks that the file tree of every README lists each versioned first-level entry. The CI runs them on Linux and on Windows, plus `python tools/ci_validate.py` and a syntax check of every Python file. The CI also runs them without the window on Python 3.10 and 3.13, the oldest and the newest the package promises, and a command that fails names its full log file.
+The suite has 940 tests that pass (`pytest tests`), and six more that are skipped when a sibling checkout they need is not next to this one. They run with a fake GitHub and local repositories, with no network, and cover the manifest contract, the discovery, the version and commit comparison, install and update with the staging clone and the refusals (local changes, a diverged branch, a lower version, an invalid manifest, a failing build), backups and restore, the evidence chain, the signature policy, the settings and profiles, the messages and the eight languages of the window, and the Python bridge of the window (offscreen). A test also checks that the file tree of every README lists each versioned first-level entry. The CI runs them on Linux and on Windows, plus `python tools/ci_validate.py` and a syntax check of every Python file. The CI also runs them without the window on Python 3.10 and 3.13, the oldest and the newest the package promises, and a command that fails names its full log file.
 
 ## 🏗️ Build & Release
 

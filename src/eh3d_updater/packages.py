@@ -56,7 +56,7 @@ from uuid import uuid4
 
 from . import apk_certificate, rollback
 from .evidence import record_attempt
-from .install import InstallError, InstallResult, ProgressCallback, workspace_lock
+from .install import InstallError, InstallResult, ProgressCallback, _folder_size, _is_link, _recreate_link, _shown, workspace_lock
 from .messages import coded
 from .project_manifest import MANIFEST_FILE, parse_manifest
 from .registry import GITHUB_OWNER, ProjectEntry, entry_from_manifest
@@ -218,21 +218,39 @@ class Installed:
     version: str
     folder: Path
     previous: tuple[str, ...]
+    #: True when the state file did not read and this was worked out from the version folders
+    rebuilt: bool = False
 
 
 def installed(target: Path, name: str) -> Installed | None:
-    """The version in use of `name` under the install folder, or None. A state file that does not read, or whose folder is gone, counts as not installed."""
+    """The version in use of `name` under the install folder, or None when there is no state file or the folder it names is gone. A state file that is there
+    and does not read is not "not installed": it is worked out again from the version folders, so that nothing is installed over a newer version unnoticed."""
     project = target / name
     try:
         data = json.loads((project / STATE_FILE).read_text(encoding="utf-8"))
         version = data["version"]
         previous = data.get("previous", [])
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except FileNotFoundError:
         return None
-    if not isinstance(version, str) or not _VERSION.match(version) or not (project / version).is_dir():
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return _from_folders(project)
+    if not isinstance(version, str) or not _VERSION.match(version):
+        return _from_folders(project)
+    if not (project / version).is_dir():
         return None
     kept = tuple(item for item in previous if isinstance(item, str) and _VERSION.match(item)) if isinstance(previous, list) else ()
     return Installed(version, project / version, kept)
+
+
+def _from_folders(project: Path) -> Installed | None:
+    """The highest version folder counts as the one in use and the others as kept."""
+    try:
+        found = sorted((child.name for child in project.iterdir() if _VERSION.match(child.name) and child.is_dir()), key=version_key)
+    except OSError:
+        return None
+    if not found:
+        return None
+    return Installed(found[-1], project / found[-1], tuple(found[:-1]), rebuilt=True)
 
 
 def installed_names(target: Path) -> list[str]:
@@ -555,7 +573,11 @@ def _install(name: str, root: Path | None, target: Path, version: str | None, al
         current = installed(target, name)
         if current is not None:
             if version_key(release.version) == version_key(current.version):
-                return InstallResult(True, coded("pkg_up_to_date", name=name, version=current.version))
+                notes = []
+                if current.rebuilt:
+                    _write_state(project, current.version, list(current.previous))
+                    notes.append(coded("pkg_state_rebuilt", name=name, version=current.version))
+                return InstallResult(True, coded("pkg_up_to_date", name=name, version=current.version), notes=notes)
             if version_key(release.version) < version_key(current.version) and not (allow_downgrade and version is not None):
                 raise InstallError(coded("pkg_downgrade", name=name, candidate=release.version, installed=current.version))
         project.mkdir(parents=True, exist_ok=True)
@@ -567,6 +589,11 @@ def _install(name: str, root: Path | None, target: Path, version: str | None, al
             _checkpoint(progress, "source", "cp_pkg_copy", folder=str(release.folder))
             files = select_files(release, read_record(release, download), package_arch())
             _checkpoint(progress, "validation", "cp_pkg_record", name=name, version=release.version)
+            # the download, what it unpacks to and what is carried over from the version in use
+            needed = 3 * sum(item.size for item in files) + (_folder_size(current.folder) if current else 0)
+            free = shutil.disk_usage(project).free
+            if free < needed:
+                raise InstallError(coded("disk_space", path=str(target), need=needed // (1024 * 1024) + 1, free=free // (1024 * 1024)))
             for item in files:
                 fetch_file(release, item, download)
                 _checkpoint(progress, "validation", "cp_pkg_file", file=item.name)
@@ -582,13 +609,29 @@ def _install(name: str, root: Path | None, target: Path, version: str | None, al
                     shutil.move(str(download / item.name), str(content / item.name))
             for kept in (RECORD_FILE, RECORD_SIG_FILE):
                 shutil.copyfile(download / kept, content / kept)
+            # what the release brings, written down before it is ever started: what differs later is the person's
+            shipped = _file_marks(content)
+            (content / FILES_LIST).write_text(json.dumps(shipped, indent=0) + "\n", encoding="utf-8")
             _try_start(name, release.version, content, current, progress)
+            notes: list = []
+            if current is not None and current.rebuilt:
+                notes.append(coded("pkg_state_rebuilt", name=name, version=current.version))
+            if current is not None:
+                carried, left = _carry_user_files(current.folder, content, shipped)
+                if carried:
+                    notes.append(coded("pkg_carried", old=current.version, version=release.version, files=_shown(carried)))
+                if left:
+                    notes.append(coded("pkg_left", version=release.version, folder=str(current.folder), files=_shown(left)))
             destination = project / release.version
             aside = None
             if destination.exists():
                 # an earlier copy of the same version (after going back and forth) is set aside, never deleted
                 aside = project / f"{release.version}.old-{uuid4().hex[:8]}"
                 destination.rename(aside)
+                # what was written while that copy was in use stays in it: say so
+                changed = _user_files(aside)
+                if changed:
+                    notes.append(coded("pkg_left", version=release.version, folder=str(aside), files=_shown(changed)))
             try:
                 content.rename(destination)
             except OSError:
@@ -608,7 +651,78 @@ def _install(name: str, root: Path | None, target: Path, version: str | None, al
                     project.rmdir()
                 except OSError:
                     pass
-    return InstallResult(True, coded("pkg_installed", name=name, version=release.version, path=str(destination)))
+    return InstallResult(True, coded("pkg_installed", name=name, version=release.version, path=str(destination)), notes=notes)
+
+
+#: The list, kept in each installed version, of what its release brought: name and content of every file.
+FILES_LIST = ".eh3d-files.json"
+
+
+def _file_marks(folder: Path) -> dict[str, str]:
+    """Every file and link of an installed version, with its SHA-256 or where it leads."""
+    marks: dict[str, str] = {}
+    for parent, folders, files in os.walk(folder):
+        for child in list(folders):
+            path = Path(parent) / child
+            if _is_link(path):
+                folders.remove(child)
+                marks[path.relative_to(folder).as_posix()] = "link:" + os.readlink(path)
+            elif child == "__pycache__":
+                folders.remove(child)
+        for child in files:
+            path = Path(parent) / child
+            relative = path.relative_to(folder).as_posix()
+            if relative != FILES_LIST:
+                marks[relative] = "link:" + os.readlink(path) if _is_link(path) else sha256_of(path)
+    return marks
+
+
+def _shipped_marks(folder: Path) -> dict[str, str] | None:
+    """The list written at installation, or None for a version installed before it was written."""
+    try:
+        data = json.loads((folder / FILES_LIST).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _user_files(folder: Path) -> list[str]:
+    """The files of an installed version that were added or changed since it was installed."""
+    shipped = _shipped_marks(folder)
+    if shipped is None:
+        return []
+    return sorted(name for name, mark in _file_marks(folder).items() if shipped.get(name) != mark)
+
+
+def _carry_user_files(old: Path, new: Path, shipped_now: dict[str, str]) -> tuple[list[str], list[str]]:
+    """Copies into `new` what the person (or the program) added or changed in `old`, without replacing anything the new release
+    changed itself. Returns the names copied and the names left behind. `old` is only read."""
+    before = _shipped_marks(old)
+    carried: list[str] = []
+    left: list[str] = []
+    for name, mark in sorted(_file_marks(old).items()):
+        if name in (RECORD_FILE, RECORD_SIG_FILE):
+            continue
+        if before is None:
+            # no list to compare with: nothing is guessed, what the new version does not have is only named
+            if name not in shipped_now:
+                left.append(name)
+            continue
+        if before.get(name) == mark or shipped_now.get(name) == mark:
+            continue
+        destination = new / name
+        replaces_nothing = name not in shipped_now and not os.path.lexists(destination)
+        replaces_the_same_default = name in shipped_now and shipped_now[name] == before.get(name)
+        if not (replaces_nothing or replaces_the_same_default):
+            left.append(name)
+            continue
+        if mark.startswith("link:"):
+            _recreate_link(old / name, destination)
+        else:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(old / name, destination)
+        carried.append(name)
+    return carried, left
 
 
 def _heal_set_aside(project: Path) -> None:

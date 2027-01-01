@@ -4,7 +4,7 @@ Good ideas that are not in the current version. Writing them here keeps anybody 
 
 | Idea | Why not yet | Revisit when |
 |---|---|---|
-| Signed commits by default | Most revisions of the suite are not signed yet, so a required signature would refuse almost every update | the suite signs its commits and the owner decides to require it |
+| A signature on every commit by default | Most revisions of the suite are not signed yet, so the default asks for a signed release instead | the suite signs its commits and the owner decides to require it |
 | Update of the workshop CM5 with this tool | The CM5 is updated by releases with the deploy script of the server, not by git | the workshop adopts one update path for both |
 | Background updates | An update replaces files and runs a build script, so it needs a person who confirms it | never planned without a confirmation |
 | Publication on PyPI | The tool is used from this repository by the people who develop the suite | the suite has users who do not clone it |

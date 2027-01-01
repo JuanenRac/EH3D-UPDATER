@@ -48,12 +48,35 @@ def load_settings() -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def save_settings(**updates: Any) -> None:
+def _set_aside_unreadable() -> bool:
+    """Before writing over a settings file whose content does not read, keeps it under another name: saving one value must not erase all the others.
+    False when the file is there and could not be read or moved, so nothing should be written over it."""
+    try:
+        raw = SETTINGS_PATH.read_bytes()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    try:
+        if isinstance(json.loads(raw.decode("utf-8")), dict):
+            return True
+    except ValueError:
+        pass
+    try:
+        os.replace(SETTINGS_PATH, SETTINGS_PATH.with_name(SETTINGS_PATH.name + ".unreadable"))
+    except OSError:
+        return False
+    return True
+
+
+def save_settings(**updates: Any) -> bool:
     """Merges `updates` into whatever is already saved and writes the
-    real, combined result back - best-effort, matching `i18n.py`'s own
-    non-fatal-on-failure convention (a read-only home directory or a
-    permissions issue must never crash the GUI over a saved preference).
+    real, combined result back. Never raises (a read-only home directory or a
+    permissions issue must never crash the GUI over a saved preference), and
+    says whether it was saved, so a command can report a failure.
     """
+    if not _set_aside_unreadable():
+        return False
     current = load_settings()
     current.update(updates)
     # Written to a sibling file and swapped in, so a cut during the write
@@ -67,6 +90,8 @@ def save_settings(**updates: Any) -> None:
             temporary.unlink()
         except OSError:
             pass
+        return False
+    return True
 
 
 #: How long a git command and a build/test script may run before the update gives up on it, in seconds (settings `git_timeout_s` and
@@ -95,8 +120,8 @@ def get_saved_workspace_root() -> Path | None:
     return path if path.is_dir() else None
 
 
-def save_workspace_root(path: Path) -> None:
-    save_settings(workspace_root=str(path))
+def save_workspace_root(path: Path) -> bool:
+    return save_settings(workspace_root=str(path))
 
 
 def get_saved_lang() -> str | None:

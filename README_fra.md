@@ -24,11 +24,11 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**Vérification d'honnêteté - ce qui tourne aujourd'hui :** une ligne de commande et une fenêtre Qt Quick qui trouvent les dépôts EH3D par leurs manifestes `eh3d.project.json`, comparent chaque copie locale à GitHub et installent ou mettent à jour un projet à la fois après une confirmation. La mise à jour est clonée, fusionnée sans forcer, puis construite et vérifiée d'abord dans un clone de préparation, et l'installation précédente est gardée en sauvegarde. C'est l'outil de mise à jour des autres écosystèmes de la famille avec les noms d'EH3D, avec 917 tests qui tournent sur un ordinateur avec un faux GitHub et des dépôts locaux. Il n'a pas encore servi à un travail réel et n'a jamais installé ni mis à jour un projet depuis le vrai GitHub.
+**Vérification d'honnêteté - ce qui tourne aujourd'hui :** une ligne de commande et une fenêtre Qt Quick qui trouvent les dépôts EH3D par leurs manifestes `eh3d.project.json`, comparent chaque copie locale à GitHub et installent ou mettent à jour un projet à la fois après une confirmation. La mise à jour est clonée, fusionnée sans forcer, puis construite et vérifiée d'abord dans un clone de préparation, et l'installation précédente est gardée en sauvegarde. C'est l'outil de mise à jour des autres écosystèmes de la famille avec les noms d'EH3D, avec 940 tests qui tournent sur un ordinateur avec un faux GitHub et des dépôts locaux. Il n'a pas encore servi à un travail réel et n'a jamais installé ni mis à jour un projet depuis le vrai GitHub.
 
 ---
 
-> **État de la sûreté et de la sécurité :** il remplace des fichiers sur ta machine et lance le contrôle de construction de ce qu'il installe, donc il ne le fait qu'après une confirmation explicite, jamais sur une copie ayant des modifications locales, et il consigne chaque tentative dans un journal de preuves qui ne contient aucun secret. Il ne vérifie la signature d'un commit que si tu choisis cette politique ; ce n'est pas un système de sûreté et il ne pilote aucune machine.
+> **État de la sûreté et de la sécurité :** il remplace des fichiers sur ta machine et lance le contrôle de construction de ce qu'il installe, donc il ne le fait qu'après une confirmation explicite, jamais sur une copie ayant des modifications locales, et il consigne chaque tentative dans un journal de preuves qui ne contient aucun secret. Par défaut il n'installe qu'une version publiée signée ; ce n'est pas un système de sûreté et il ne pilote aucune machine.
 
 ## 📋 En un coup d'œil
 
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | Version | `0.1.7` |
 | Maturité | Fonctionnel |
-| Tests | 917 |
+| Tests | 940 |
 | Pile technique | Python 3.10+ / PySide6 / Qt Quick |
 | Sur du matériel réel | Sans objet : il tourne sur le PC de la personne qui l'utilise |
 
@@ -51,11 +51,11 @@ Chaque ligne est une partie de ce dépôt et le feu dit où elle en est aujourd'
 | Domaine | État | Ce que cela veut dire ici |
 |---|---|---|
 | Logiciel | 🟡 | Une ligne de commande et une fenêtre Qt Quick trouvent les dépôts EH3D par leurs manifestes, les comparent à GitHub et installent ou mettent à jour un projet à la fois, avec un clone de préparation et une sauvegarde de l'installation précédente. |
-| Tests | 🟡 | 917 tests réussissent (`pytest`), avec un faux GitHub et des dépôts locaux (sans réseau) ; certains sont ignorés quand une copie voisine dont ils ont besoin manque. Une campagne à graine fixe fait échouer une commande d'une mise à jour à une étape choisie, de deux façons, et vérifie que l'installation ne reste jamais à moitié mise à jour et que l'exécution suivante termine la mise à jour. |
+| Tests | 🟡 | 940 tests réussissent (`pytest`), avec un faux GitHub et des dépôts locaux (sans réseau) ; certains sont ignorés quand une copie voisine dont ils ont besoin manque. Une campagne à graine fixe fait échouer une commande d'une mise à jour à une étape choisie, de deux façons, et vérifie que l'installation ne reste jamais à moitié mise à jour et que l'exécution suivante termine la mise à jour. |
 | Découverte | 🟡 | Les dépôts publics ne sont que des candidats : un projet entre dans l'écosystème quand son `eh3d.project.json` à la racine est valide et dit `EH3D` ; testé contre une fausse liste, pas contre le vrai GitHub. |
 | Usage réel | 🟠 | Il n'a pas encore servi à un travail réel et n'a jamais installé ni mis à jour un projet depuis le vrai GitHub ; seuls quelques dépôts EH3D existent à installer. |
 | Interface | 🟡 | La fenêtre fonctionne en huit langues et son pont Python est couvert par des tests ; la ligne de commande n'a besoin que de la bibliothèque standard. |
-| Sécurité | 🟡 | Rien ne change sans confirmation ni sur une copie ayant des modifications locales, les fusions ne forcent jamais et un journal de preuves montre les lignes modifiées ou réordonnées ; la politique de commits signés est facultative et il n'y a pas eu de revue indépendante. |
+| Sécurité | 🟡 | Rien ne change sans confirmation ni sur une copie ayant des modifications locales, les fusions ne forcent jamais et un journal de preuves montre les lignes modifiées ou réordonnées ; par défaut seule une version publiée signée est installée (`signature --set warn` assouplit cela), et il n'y a pas eu de revue indépendante. |
 | Intégration | 🟡 | ELECTRO-HOBBY-3D-UPDATER lui passe les projets EH3D ; ce passage n'a pas été exécuté sur une vraie copie. |
 | Matériel réel | 🟡 | Sans objet : il tourne sur le PC de la personne qui l'utilise. |
 | Documentation | 🟡 | README en huit langues, la référence de la ligne de commande et le guide de la fenêtre. |
@@ -64,7 +64,7 @@ Chaque ligne est une partie de ce dépôt et le feu dit où elle en est aujourd'
 
 * **Il trouve les projets par leurs manifestes :** les dépôts publics du propriétaire sur GitHub ne sont qu'une liste de candidats ; l'un est un projet quand son `eh3d.project.json` à la racine est valide et déclare l'écosystème `EH3D`, donc un nouveau dépôt apparaît en ayant un manifeste et rien dans cet outil ne liste les projets. En local, un nom de dossier ne suffit jamais pour entrer dans l'écosystème.
 * **Il compare la machine à GitHub :** pour chaque projet, il lit la version de la copie locale et celle de la branche par défaut de GitHub, et dit s'il est installé, à jour, périmé ou a de nouveaux commits (une version égale avec de nouveaux commits est repérée par un `git ls-remote`).
-* **Il installe et met à jour un projet à la fois, après une confirmation :** le remplaçant est construit et vérifié dans un clone de préparation avant de toucher l'installation en service, et la précédente est gardée en sauvegarde, restaurable depuis la fenêtre ou avec `restore-backup`.
+* **Il installe et met à jour un projet à la fois, après une confirmation :** le remplaçant est construit et vérifié dans un clone de préparation avant de toucher l'installation en service, et la précédente est gardée en sauvegarde, restaurable depuis la fenêtre ou avec `restore-backup`. Les fichiers que tu as ajoutés ou modifiés dans une version installée passent dans la nouvelle ; une mise à jour est refusée quand le disque n'a pas la place ou quand une copie contient tes propres stashes ou commits.
 * **Les lots sont aussi confirmés :** *Installer tout ce qui manque* et *Mettre à jour tout ce qui est périmé* sont des actions séparées et séquentielles par le même chemin de sécurité. Rien ne se met à jour en arrière-plan.
 * **Un journal de preuves et une politique facultative de commits signés :** chaque tentative est écrite dans un journal qu'on peut vérifier plus tard pour y trouver des lignes modifiées, retirées ou réordonnées.
 * **Profils de poste :** un profil nommé liste les projets avec lesquels une machine travaille, et la fenêtre et les commandes le suivent.
@@ -144,11 +144,11 @@ Comment les parties de ce dépôt s'articulent : qui l'utilise, ce qu'il contien
 
 | Menace | Défense |
 |---|---|
-| Une mise à jour non désirée ou par surprise | rien ne tourne en arrière-plan : `install` et `update` prennent un nom de projet et une confirmation, et les boutons de lot de la fenêtre sont séparés, séquentiels et confirmés |
+| Une mise à jour non désirée ou par surprise | rien ne tourne en arrière-plan : `install` et `update` prennent un nom de projet et une confirmation (en ligne de commande une question, ou `--yes` ; sans terminal rien n'est installé sans cette option), et les boutons de lot de la fenêtre sont séparés, séquentiels et confirmés |
 | Un candidat cassé qui remplace une installation qui marchait | le candidat est cloné, fusionné sans forcer, construit et vérifié dans un clone de préparation ; le dossier en service n'est échangé par deux renommages qu'ensuite, et le précédent est gardé en sauvegarde restaurable |
 | Perdre du travail local | une copie avec des modifications locales ou une branche divergente n'est jamais remplacée : la mise à jour échoue bruyamment |
 | Un dépôt qui fait semblant de faire partie de la suite | un dépôt n'entre que si son manifeste à la racine est valide et déclare `EH3D` ; un candidat de version inférieure à celle installée est refusé |
-| Un commit d'origine inconnue | politique facultative : avec `EH3D_UPDATER_REQUIRE_SIGNED=1` (ou le réglage) et un fichier de signataires autorisés, un commit doit être signé ; par défaut un commit non signé est installé avec un avertissement, et `update --preview` montre d'abord l'état de la signature |
+| Un commit d'origine inconnue | par défaut seule une version publiée signée avec la clé de publication est installée ; `warn` installe la branche et le dit quand elle n'est pas signée, `require` (ou `EH3D_UPDATER_REQUIRE_SIGNED=1`) avec un fichier de signataires autorisés refuse un commit non signé ; `update --preview` montre d'abord l'état de la signature |
 | Altérer le journal de ce qui s'est passé | chaque tentative d'installation ou de mise à jour est une ligne d'un journal de preuves qui porte le hachage de la ligne précédente ; `evidence` vérifie la chaîne et sort avec 1 quand une ligne a été modifiée, retirée ou réordonnée Limite : la chaîne n'a ni clé ni ancre externe ; supprimer les dernières lignes (ou recalculer toute la chaîne) n'est pas détecté. La chaîne détecte les accidents, pas les attaques : c'est un journal contre les erreurs, pas une défense contre quelqu'un qui modifie les fichiers exprès. |
 | Fuite de secrets | le journal de preuves ne contient aucun secret ; GitHub est lu sans jeton (un `GITHUB_TOKEN` facultatif ne fait que relever la limite de requêtes) ; l'outil ne l'affiche jamais |
 | Un script de validation qui ne peut pas tourner ici | une installation qu'on ne peut pas valider faute d'outil est refusée sauf si tu l'acceptes (le réglage `validation_unavailable` ou `EH3D_UPDATER_ACCEPT_UNAVAILABLE_VALIDATION=1`) |
@@ -156,7 +156,7 @@ Comment les parties de ce dépôt s'articulent : qui l'utilise, ce qu'il contien
 | Une nouvelle version qui ne démarre pas | elle est démarrée avant de prendre sa place et, en cas d'échec, la version utilisée reste ; cela montre qu'elle se charge, pas qu'elle fonctionne |
 | Un téléchargement altéré | HTTPS vers GitHub uniquement ; l'enregistrement et chaque paquet exigent une signature valide de la clé des releases, sinon rien n'est installé |
 
-**Ce qui n'est pas défendu :** le script de construction d'un projet installé est le code de ce projet et s'exécute avec tes droits, n'installe donc que ce à quoi tu fais confiance ; les commits non signés sont acceptés par défaut ; et l'outil n'a pas eu de revue indépendante. Signale une vulnérabilité en privé (voir [SECURITY.md](SECURITY.md)).
+**Ce qui n'est pas défendu :** le script de construction d'un projet installé est le code de ce projet et s'exécute avec tes droits, n'installe donc que ce à quoi tu fais confiance ; avec la politique `warn` une révision non signée est installée ; et l'outil n'a pas eu de revue indépendante. Signale une vulnérabilité en privé (voir [SECURITY.md](SECURITY.md)).
 
 ## 🔌 Interfaces
 
@@ -207,11 +207,11 @@ Il faut Python 3.10 ou plus récent ; la fenêtre demande aussi PySide6 (`pip in
 
 Pour prendre une capture de la fenêtre sans l'ouvrir à la main, lancez-la avec `--shot FICHIER.png` (aussi `--size WxH`, `--wait MS`, `--lang CODE`, `--workspace DIR`, `--replace`) : elle s'ouvre à cette taille, enregistre le PNG, ne garde aucun réglage et se ferme toute seule (code de sortie 0 si le fichier a été écrit, 1 sinon, 2 si les arguments sont erronés). `--wait MS` est le temps en millisecondes laissé à la fenêtre pour dessiner (1500 par défaut) ; la fenêtre montre un espace de travail vide (ou le dossier de `--workspace`), n'interroge pas GitHub et n'écrit aucun journal.
 
-`run.sh` / `run.bat` sans `--cli` ouvrent la fenêtre. `install` et `update` demandent une confirmation avant de toucher à quoi que ce soit, et prennent toujours un nom de projet.
+`run.sh` / `run.bat` sans `--cli` ouvrent la fenêtre. `install` et `update` demandent une confirmation avant de toucher à quoi que ce soit (`--yes` y répond dans les scripts), et prennent toujours un nom de projet.
 
 ## 🧪 Tests
 
-La suite compte 917 tests qui réussissent (`pytest tests`), et six autres qui sont ignorés quand une copie voisine dont ils ont besoin n'est pas à côté de celle-ci. Ils tournent avec un faux GitHub et des dépôts locaux, sans réseau, et couvrent le contrat du manifeste, la découverte, la comparaison des versions et des commits, l'installation et la mise à jour avec le clone de préparation et les refus (modifications locales, branche divergente, version inférieure, manifeste invalide, construction qui échoue), les sauvegardes et la restauration, la chaîne de preuves, la politique de signature, les réglages et profils, les messages et les huit langues de la fenêtre, et le pont Python de la fenêtre (hors écran). Un test vérifie aussi que l'arborescence de chaque README liste chaque entrée versionnée de premier niveau. La CI les exécute sous Linux et sous Windows, plus `python tools/ci_validate.py` et un contrôle de syntaxe de chaque fichier Python. La CI les exécute aussi sans la fenêtre sous Python 3.10 et 3.13, la plus ancienne et la plus récente que le paquet promet, et une commande qui échoue nomme son fichier de journal complet.
+La suite compte 940 tests qui réussissent (`pytest tests`), et six autres qui sont ignorés quand une copie voisine dont ils ont besoin n'est pas à côté de celle-ci. Ils tournent avec un faux GitHub et des dépôts locaux, sans réseau, et couvrent le contrat du manifeste, la découverte, la comparaison des versions et des commits, l'installation et la mise à jour avec le clone de préparation et les refus (modifications locales, branche divergente, version inférieure, manifeste invalide, construction qui échoue), les sauvegardes et la restauration, la chaîne de preuves, la politique de signature, les réglages et profils, les messages et les huit langues de la fenêtre, et le pont Python de la fenêtre (hors écran). Un test vérifie aussi que l'arborescence de chaque README liste chaque entrée versionnée de premier niveau. La CI les exécute sous Linux et sous Windows, plus `python tools/ci_validate.py` et un contrôle de syntaxe de chaque fichier Python. La CI les exécute aussi sans la fenêtre sous Python 3.10 et 3.13, la plus ancienne et la plus récente que le paquet promet, et une commande qui échoue nomme son fichier de journal complet.
 
 ## 🏗️ Compilation et publication
 

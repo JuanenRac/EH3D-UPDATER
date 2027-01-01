@@ -46,10 +46,14 @@ REM   run.bat --cli install <project>  - clone + build one project not yet insta
 REM   run.bat --cli update  <project>  - pull + rebuild one project already installed
 cd /d "%~dp0"
 
+rem Works from a bare checkout too, as run.sh does.
+set "PYTHONPATH=%~dp0src;%PYTHONPATH%"
 if exist .venv\Scripts\python.exe (
     .venv\Scripts\python.exe -m eh3d_updater.main %*
 ) else (
     python -m eh3d_updater.main %*
 )
+set "CODE=%errorlevel%"
 
 %KEEP_OPEN%
+exit /b %CODE%

@@ -24,11 +24,11 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**Ehrlichkeitscheck - was heute tatsächlich läuft:** eine Kommandozeile und ein Qt-Quick-Fenster, die die EH3D-Repositories über ihre `eh3d.project.json`-Manifeste finden, jeden lokalen Checkout mit GitHub vergleichen und nach einer Bestätigung eines nach dem anderen installieren oder aktualisieren. Das Update wird geklont, ohne Zwang zusammengeführt und zuerst in einem Staging-Klon gebaut und geprüft, und die vorherige Installation bleibt als Sicherung erhalten. Es ist der Updater der anderen Ökosysteme der Familie mit den Namen von EH3D, mit 917 Tests, die auf einem Computer mit einem falschen GitHub und lokalen Repositories laufen. Es wurde noch nicht für echte Arbeit verwendet und hat nie ein Projekt vom echten GitHub installiert oder aktualisiert.
+**Ehrlichkeitscheck - was heute tatsächlich läuft:** eine Kommandozeile und ein Qt-Quick-Fenster, die die EH3D-Repositories über ihre `eh3d.project.json`-Manifeste finden, jeden lokalen Checkout mit GitHub vergleichen und nach einer Bestätigung eines nach dem anderen installieren oder aktualisieren. Das Update wird geklont, ohne Zwang zusammengeführt und zuerst in einem Staging-Klon gebaut und geprüft, und die vorherige Installation bleibt als Sicherung erhalten. Es ist der Updater der anderen Ökosysteme der Familie mit den Namen von EH3D, mit 940 Tests, die auf einem Computer mit einem falschen GitHub und lokalen Repositories laufen. Es wurde noch nicht für echte Arbeit verwendet und hat nie ein Projekt vom echten GitHub installiert oder aktualisiert.
 
 ---
 
-> **Stand von Sicherheit und IT-Sicherheit:** es ersetzt Dateien auf deinem Rechner und führt die Build-Prüfung dessen aus, was es installiert; deshalb tut es das nur nach ausdrücklicher Bestätigung, nie über einem Checkout mit lokalen Änderungen, und es hält jeden Versuch in einem Nachweisprotokoll ohne Geheimnisse fest. Es prüft die Signatur eines Commits nur, wenn du diese Richtlinie wählst; es ist kein Sicherheitssystem (Safety) und steuert keine Maschine.
+> **Stand von Sicherheit und IT-Sicherheit:** es ersetzt Dateien auf deinem Rechner und führt die Build-Prüfung dessen aus, was es installiert; deshalb tut es das nur nach ausdrücklicher Bestätigung, nie über einem Checkout mit lokalen Änderungen, und es hält jeden Versuch in einem Nachweisprotokoll ohne Geheimnisse fest. Standardmäßig installiert es nur eine signierte Release; es ist kein Sicherheitssystem (Safety) und steuert keine Maschine.
 
 ## 📋 Auf einen Blick
 
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | Version | `0.1.7` |
 | Reifegrad | Funktionsfähig |
-| Tests | 917 |
+| Tests | 940 |
 | Technologie-Stack | Python 3.10+ / PySide6 / Qt Quick |
 | Auf echter Hardware | Nicht zutreffend: Es läuft auf dem PC der Person, die es nutzt |
 
@@ -51,11 +51,11 @@ Jede Zeile ist ein Teil dieses Repositorys, und die Ampel sagt, wie weit er heut
 | Bereich | Stand | Was das hier bedeutet |
 |---|---|---|
 | Software | 🟡 | Eine Kommandozeile und ein Qt-Quick-Fenster finden die EH3D-Repositories über ihre Manifeste, vergleichen sie mit GitHub und installieren oder aktualisieren eines nach dem anderen, mit einem Staging-Klon und einer Sicherung der vorherigen Installation. |
-| Tests | 🟡 | 917 Tests bestehen (`pytest`), mit einem falschen GitHub und lokalen Repositories (ohne Netz); einige werden übersprungen, wenn ein dafür nötiger Nachbar-Checkout fehlt. Eine Kampagne mit festem Startwert lässt einen Befehl einer Aktualisierung an einem gewählten Schritt auf zwei Arten scheitern und prüft, dass die Installation nie halb aktualisiert bleibt und der nächste Lauf die Aktualisierung abschließt. |
+| Tests | 🟡 | 940 Tests bestehen (`pytest`), mit einem falschen GitHub und lokalen Repositories (ohne Netz); einige werden übersprungen, wenn ein dafür nötiger Nachbar-Checkout fehlt. Eine Kampagne mit festem Startwert lässt einen Befehl einer Aktualisierung an einem gewählten Schritt auf zwei Arten scheitern und prüft, dass die Installation nie halb aktualisiert bleibt und der nächste Lauf die Aktualisierung abschließt. |
 | Erkennung | 🟡 | Öffentliche Repositories sind nur Kandidaten: Ein Projekt gehört zum Ökosystem, wenn sein `eh3d.project.json` im Wurzelverzeichnis gültig ist und `EH3D` sagt; gegen eine falsche Liste getestet, nicht gegen das echte GitHub. |
 | Echter Einsatz | 🟠 | Es wurde noch nicht für echte Arbeit verwendet und hat nie ein Projekt vom echten GitHub installiert oder aktualisiert; es gibt nur wenige EH3D-Repositories zum Installieren. |
 | Oberfläche | 🟡 | Das Fenster arbeitet in acht Sprachen, und seine Python-Brücke ist von Tests abgedeckt; die Kommandozeile braucht nur die Standardbibliothek. |
-| Sicherheit | 🟡 | Nichts ändert sich ohne Bestätigung oder über einem Checkout mit lokalen Änderungen, Zusammenführungen erzwingen nie, und ein Nachweisprotokoll zeigt bearbeitete oder umgeordnete Zeilen; die Richtlinie für signierte Commits ist optional, und es gab keine unabhängige Prüfung. |
+| Sicherheit | 🟡 | Nichts ändert sich ohne Bestätigung oder über einem Checkout mit lokalen Änderungen, Zusammenführungen erzwingen nie, und ein Nachweisprotokoll zeigt bearbeitete oder umgeordnete Zeilen; standardmäßig wird nur eine signierte Release installiert (`signature --set warn` lockert das), und es gab keine unabhängige Prüfung. |
 | Integration | 🟡 | ELECTRO-HOBBY-3D-UPDATER übergibt ihm die EH3D-Projekte; diese Übergabe wurde nicht an einem echten Checkout ausgeführt. |
 | Echte Hardware | 🟡 | Nicht zutreffend: Es läuft auf dem PC der Person, die es nutzt. |
 | Dokumentation | 🟡 | README in acht Sprachen, die Kommandozeilenreferenz und die Anleitung zum Fenster. |
@@ -64,7 +64,7 @@ Jede Zeile ist ein Teil dieses Repositorys, und die Ampel sagt, wie weit er heut
 
 * **Es findet die Projekte über ihre Manifeste:** Die öffentlichen Repositories des Besitzers auf GitHub sind nur eine Liste von Kandidaten; eines ist ein Projekt, wenn sein `eh3d.project.json` im Wurzelverzeichnis gültig ist und das Ökosystem `EH3D` angibt. Ein neues Repository erscheint also dadurch, dass es ein Manifest hat, und nichts in diesem Werkzeug listet die Projekte auf. Lokal genügt ein Ordnername nie, um zum Ökosystem zu gehören.
 * **Es vergleicht den Rechner mit GitHub:** Für jedes Projekt liest es die Version des lokalen Checkouts und die auf dem Standard-Branch von GitHub und sagt, ob es installiert, aktuell, veraltet ist oder neue Commits hat (eine gleiche Version mit neuen Commits fällt mit einem `git ls-remote` auf).
-* **Es installiert und aktualisiert ein Projekt nach dem anderen, nach einer Bestätigung:** Der Ersatz wird in einem Staging-Klon gebaut und geprüft, bevor die laufende Installation angefasst wird, und die vorherige bleibt als Sicherung erhalten, die sich im Fenster oder mit `restore-backup` zurückspielen lässt.
+* **Es installiert und aktualisiert ein Projekt nach dem anderen, nach einer Bestätigung:** Der Ersatz wird in einem Staging-Klon gebaut und geprüft, bevor die laufende Installation angefasst wird, und die vorherige bleibt als Sicherung erhalten, die sich im Fenster oder mit `restore-backup` zurückspielen lässt. Dateien, die du in einer installierten Release hinzugefügt oder geändert hast, werden in die neue übernommen; ein Update wird abgelehnt, wenn auf der Platte kein Platz ist oder ein Checkout eigene Stashes oder Commits hat.
 * **Auch Stapel werden bestätigt:** *Alle fehlenden installieren* und *Alle veralteten aktualisieren* sind getrennte, aufeinanderfolgende Aktionen über denselben Sicherheitsweg. Nichts aktualisiert sich im Hintergrund.
 * **Ein Nachweisprotokoll und eine optionale Richtlinie für signierte Commits:** Jeder Versuch wird in ein Protokoll geschrieben, das später auf bearbeitete, entfernte oder umgeordnete Zeilen geprüft werden kann.
 * **Stationsprofile:** Ein benanntes Profil listet die Projekte auf, mit denen ein Rechner arbeitet, und das Fenster und die Befehle folgen ihm.
@@ -144,11 +144,11 @@ Wie die Teile dieses Repositorys zusammenpassen: wer es nutzt, was es enthält u
 
 | Bedrohung | Abwehr |
 |---|---|
-| Ein unerwünschtes oder überraschendes Update | Nichts läuft im Hintergrund: `install` und `update` nehmen einen Projektnamen und eine Bestätigung, und die Stapel-Schaltflächen des Fensters sind getrennt, aufeinanderfolgend und bestätigt |
+| Ein unerwünschtes oder überraschendes Update | Nichts läuft im Hintergrund: `install` und `update` nehmen einen Projektnamen und eine Bestätigung (auf der Kommandozeile eine Frage oder `--yes`; ohne Terminal wird ohne diese Option nichts installiert), und die Stapel-Schaltflächen des Fensters sind getrennt, aufeinanderfolgend und bestätigt |
 | Ein kaputter Kandidat ersetzt eine funktionierende Installation | Der Kandidat wird in einem Staging-Klon geklont, ohne Zwang zusammengeführt, gebaut und geprüft; der laufende Ordner wird erst danach mit zwei Umbenennungen getauscht, und der vorherige bleibt als wiederherstellbare Sicherung erhalten |
 | Lokale Arbeit verlieren | Ein Checkout mit lokalen Änderungen oder ein abgewichener Branch wird nie ersetzt: Das Update scheitert laut |
 | Ein Repository, das vorgibt, zur Suite zu gehören | Ein Repository gehört nur dazu, wenn sein Manifest im Wurzelverzeichnis gültig ist und `EH3D` angibt; ein Kandidat mit niedrigerer Version als die installierte wird abgewiesen |
-| Ein Commit unbekannter Herkunft | optionale Richtlinie: Mit `EH3D_UPDATER_REQUIRE_SIGNED=1` (oder der Einstellung) und einer Datei erlaubter Unterzeichner muss ein Commit signiert sein; standardmäßig wird ein unsignierter mit Warnung installiert, und `update --preview` zeigt vorher den Signaturzustand |
+| Ein Commit unbekannter Herkunft | standardmäßig wird nur eine mit dem Release-Schlüssel signierte Release installiert; `warn` installiert den Branch und sagt, wenn er nicht signiert ist, `require` (oder `EH3D_UPDATER_REQUIRE_SIGNED=1`) mit einer Datei erlaubter Unterzeichner lehnt einen unsignierten Commit ab; `update --preview` zeigt vorher den Signaturzustand |
 | Manipulation des Protokolls dessen, was geschah | Jeder Installations- oder Update-Versuch ist eine Zeile eines Nachweisprotokolls, die den Hash der vorherigen Zeile trägt; `evidence` prüft die Kette und endet mit 1, wenn eine Zeile bearbeitet, entfernt oder umgeordnet wurde Grenze: Die Kette hat keinen Schlüssel und keinen externen Anker; das Entfernen der letzten Zeilen (oder das Neuberechnen der ganzen Kette) wird nicht erkannt. Die Kette erkennt Unfälle, keine Angriffe: Sie ist ein Protokoll gegen Fehler, keine Verteidigung gegen jemanden, der die Dateien absichtlich ändert. |
 | Geheimnisse preisgeben | Das Nachweisprotokoll trägt keine Geheimnisse; GitHub wird ohne Token gelesen (ein optionales `GITHUB_TOKEN` hebt nur das Anfragelimit); das Werkzeug gibt es nie aus |
 | Ein Prüfskript, das hier nicht laufen kann | Eine Installation, die nicht geprüft werden kann, weil ein Werkzeug fehlt, wird abgewiesen, außer du akzeptierst sie (die Einstellung `validation_unavailable` oder `EH3D_UPDATER_ACCEPT_UNAVAILABLE_VALIDATION=1`) |
@@ -156,7 +156,7 @@ Wie die Teile dieses Repositorys zusammenpassen: wer es nutzt, was es enthält u
 | Eine neue Version, die nicht startet | sie wird gestartet, bevor sie ihren Platz einnimmt; schlägt das fehl, bleibt die benutzte Version; das zeigt, dass sie lädt, nicht dass sie funktioniert |
 | Ein veränderter Download | nur HTTPS zu GitHub; Datensatz und jedes Paket brauchen eine gültige Signatur des Release-Schlüssels, sonst wird nichts installiert |
 
-**Was nicht abgewehrt wird:** Das Build-Skript eines installierten Projekts ist der Code dieses Projekts und läuft mit deinen Rechten, installiere also nur, was du kennst; unsignierte Commits werden standardmäßig akzeptiert; und das Werkzeug wurde nicht unabhängig geprüft. Melde eine Schwachstelle privat (siehe [SECURITY.md](SECURITY.md)).
+**Was nicht abgewehrt wird:** Das Build-Skript eines installierten Projekts ist der Code dieses Projekts und läuft mit deinen Rechten, installiere also nur, was du kennst; mit der Richtlinie `warn` wird eine unsignierte Revision installiert; und das Werkzeug wurde nicht unabhängig geprüft. Melde eine Schwachstelle privat (siehe [SECURITY.md](SECURITY.md)).
 
 ## 🔌 Schnittstellen
 
@@ -207,11 +207,11 @@ Du brauchst Python 3.10 oder neuer; das Fenster braucht zusätzlich PySide6 (`pi
 
 Um ein Bild des Fensters aufzunehmen, ohne es von Hand zu öffnen, starten Sie es mit `--shot DATEI.png` (auch `--size WxH`, `--wait MS`, `--lang CODE`, `--workspace DIR`, `--replace`): Es öffnet sich in dieser Größe, speichert das PNG, behält keine Einstellungen und schließt sich selbst (Exit-Code 0, wenn die Datei geschrieben wurde, 1, wenn nicht, 2 bei falschen Argumenten). `--wait MS` ist die Zeit in Millisekunden, die das Fenster zum Zeichnen bekommt (standardmäßig 1500); das Fenster zeigt einen leeren Arbeitsbereich (oder den Ordner von `--workspace`), fragt GitHub nicht ab und schreibt kein Protokoll.
 
-`run.sh` / `run.bat` ohne `--cli` öffnen das Fenster. `install` und `update` fragen vor jeder Änderung nach einer Bestätigung und nehmen immer einen Projektnamen.
+`run.sh` / `run.bat` ohne `--cli` öffnen das Fenster. `install` und `update` fragen vor jeder Änderung nach einer Bestätigung (`--yes` beantwortet sie in Skripten) und nehmen immer einen Projektnamen.
 
 ## 🧪 Tests
 
-Die Suite hat 917 Tests, die bestehen (`pytest tests`), und sechs weitere, die übersprungen werden, wenn ein dafür nötiger Nachbar-Checkout nicht neben diesem liegt. Sie laufen mit einem falschen GitHub und lokalen Repositories ohne Netz und decken den Manifestvertrag, die Erkennung, den Versions- und Commit-Vergleich, Installation und Update mit dem Staging-Klon und die Abweisungen (lokale Änderungen, abgewichener Branch, niedrigere Version, ungültiges Manifest, fehlschlagender Build), Sicherungen und Wiederherstellung, die Nachweiskette, die Signaturrichtlinie, Einstellungen und Profile, die Meldungen und die acht Sprachen des Fensters sowie die Python-Brücke des Fensters (offscreen) ab. Ein Test prüft außerdem, dass der Dateibaum jedes READMEs jeden versionierten Eintrag der ersten Ebene auflistet. Die CI führt sie unter Linux und Windows aus, dazu `python tools/ci_validate.py` und eine Syntaxprüfung jeder Python-Datei. Die CI führt sie außerdem ohne das Fenster unter Python 3.10 und 3.13 aus, der ältesten und der neuesten Version, die das Paket verspricht, und ein fehlgeschlagener Befehl nennt seine vollständige Protokolldatei.
+Die Suite hat 940 Tests, die bestehen (`pytest tests`), und sechs weitere, die übersprungen werden, wenn ein dafür nötiger Nachbar-Checkout nicht neben diesem liegt. Sie laufen mit einem falschen GitHub und lokalen Repositories ohne Netz und decken den Manifestvertrag, die Erkennung, den Versions- und Commit-Vergleich, Installation und Update mit dem Staging-Klon und die Abweisungen (lokale Änderungen, abgewichener Branch, niedrigere Version, ungültiges Manifest, fehlschlagender Build), Sicherungen und Wiederherstellung, die Nachweiskette, die Signaturrichtlinie, Einstellungen und Profile, die Meldungen und die acht Sprachen des Fensters sowie die Python-Brücke des Fensters (offscreen) ab. Ein Test prüft außerdem, dass der Dateibaum jedes READMEs jeden versionierten Eintrag der ersten Ebene auflistet. Die CI führt sie unter Linux und Windows aus, dazu `python tools/ci_validate.py` und eine Syntaxprüfung jeder Python-Datei. Die CI führt sie außerdem ohne das Fenster unter Python 3.10 und 3.13 aus, der ältesten und der neuesten Version, die das Paket verspricht, und ein fehlgeschlagener Befehl nennt seine vollständige Protokolldatei.
 
 ## 🏗️ Build und Veröffentlichung
 

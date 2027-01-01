@@ -19,11 +19,13 @@ import getpass
 import hashlib
 import json
 import logging
+import os
 import platform
 import subprocess
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from . import __version__
 
@@ -81,6 +83,45 @@ def _current_user() -> str:
         return ""
 
 
+@contextmanager
+def _append_lock(directory: Path) -> Iterator[None]:
+    """A short lock of its own for adding a line, apart from the lock of the workspace (a refused run writes while another works)."""
+    with open(directory / "evidence.lock", "a+b") as handle:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)  # waits and retries for about ten seconds, then raises OSError
+            try:
+                yield
+            finally:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            try:
+                yield
+            finally:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def _ends_in_newline(path: Path) -> bool:
+    try:
+        with open(path, "rb") as stream:
+            if stream.seek(0, os.SEEK_END) == 0:
+                return True
+            stream.seek(-1, os.SEEK_END)
+            return stream.read(1) == b"\n"
+    except FileNotFoundError:
+        return True
+
+
+def has_records(workspace_root: Path) -> bool:
+    return (workspace_root / EVIDENCE_DIRECTORY / EVIDENCE_FILE).is_file()
+
+
 def record_attempt(
     workspace_root: Path,
     *,
@@ -108,10 +149,14 @@ def record_attempt(
         directory = workspace_root / EVIDENCE_DIRECTORY
         directory.mkdir(parents=True, exist_ok=True)
         path = directory / EVIDENCE_FILE
-        line["previousHash"] = _last_hash(path)
-        line["hash"] = _line_hash(line["previousHash"], line)
-        with path.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(line, sort_keys=True) + "\n")
+        # two runs must not both read the same last line: the second one would break the chain
+        with _append_lock(directory):
+            line["previousHash"] = _last_hash(path)
+            line["hash"] = _line_hash(line["previousHash"], line)
+            # a line that a power cut left without its end keeps to itself
+            start = "" if _ends_in_newline(path) else "\n"
+            with path.open("a", encoding="utf-8") as stream:
+                stream.write(start + json.dumps(line, sort_keys=True) + "\n")
         return path
     except (OSError, ValueError) as error:
         # The attempt is still reported to the person; only the evidence file could not be written, and that is said instead of passing unnoticed.
@@ -122,9 +167,15 @@ def record_attempt(
 def read_attempts(workspace_root: Path) -> list[dict[str, Any]]:
     path = workspace_root / EVIDENCE_DIRECTORY / EVIDENCE_FILE
     try:
-        entries = [json.loads(l) for l in path.read_text(encoding="utf-8", errors="replace").splitlines() if l.strip()]
-    except (OSError, ValueError):
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
         return []
+    entries = []
+    for line in lines:
+        try:
+            entries.append(json.loads(line))
+        except ValueError:
+            continue  # only the damaged line is left out; verify_chain() names it
     return [entry for entry in entries if isinstance(entry, dict)]
 
 

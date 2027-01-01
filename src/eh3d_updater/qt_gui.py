@@ -33,7 +33,7 @@ from PySide6.QtQuick import QQuickWindow
 from shiboken6 import getCppPointer, wrapInstance
 
 from . import __version__, i18n, packages, profiles, release_download, settings, shot
-from .commits import NEW_COMMITS, commit_states
+from .commits import NEW_COMMITS, apply_release_versions, commit_states
 from .detect import LocalStatus, discover_workspace
 from .github_client import RemoteStatus, discover_remote_projects, fetch_all
 from .install import InstallError, install_with_dependencies, is_running_checkout, list_backups, preview_update, restore_backup
@@ -388,6 +388,7 @@ class UpdaterBridge(QObject):
         self._lang = language
         i18n.save_lang_preference(language)
         self.languageChanged.emit()
+        self.selectionChanged.emit()
         self.deployOptionsChanged.emit()
         self.projectsChanged.emit()
         self.summaryChanged.emit()
@@ -410,8 +411,10 @@ class UpdaterBridge(QObject):
             self.signatureChanged.emit()
             return
         # on is the safe default (only signed releases); off installs the tip of the branch with a warning
-        save_policy_mode("release" if required else "warn")
-        self._append_activity(self.text("log_signature_require" if required else "log_signature_warn"))
+        if save_policy_mode("release" if required else "warn"):
+            self._append_activity(self.text("log_signature_require" if required else "log_signature_warn"))
+        else:
+            self._append_activity(self.text("msg_settings_not_saved"))
         self.signatureChanged.emit()
 
     @Slot(str)
@@ -438,13 +441,19 @@ class UpdaterBridge(QObject):
         path = QUrl(url).toLocalFile() if url.startswith("file:") else url
         if not path:
             return
+        if self._busy:
+            # the thread at work reads the folder for each project: the ones left would go to the new one
+            self._append_activity(self.text("msg_folder_busy"))
+            return
         self._workspace_root = Path(path)
         # Real user request: remember this choice - previously reset to
         # main.py's own default_workspace_root() on every single launch.
         if self._packages:
-            settings.save_settings(packages_install_dir=str(self._workspace_root))
+            saved = settings.save_settings(packages_install_dir=str(self._workspace_root))
         else:
-            settings.save_workspace_root(self._workspace_root)
+            saved = settings.save_workspace_root(self._workspace_root)
+        if not saved:
+            self._append_activity(self.text("msg_settings_not_saved"))
         self._append_activity(self.text("log_workspace_changed").format(path=self._workspace_root))
         self.summaryChanged.emit()
         self.refresh(False)
@@ -571,13 +580,17 @@ class UpdaterBridge(QObject):
                 if self._allowed(name)
             ]
             # Installed projects at the same version as GitHub may still be behind it by commits.
+            releases = current_policy().release_tags
+            if releases:
+                # what gets installed is the newest release tag, so it is what the window compares with
+                apply_release_versions({item.entry.name: item.path for item in combined if item.installed}, remotes)
             same_version = {
                 item.entry.name: item.path for item in combined
                 if item.installed and item.version is not None
                 and (remote := remotes.get(item.entry.name)) is not None and remote.version is not None
                 and not item.version < remote.version and not remote.version < item.version
             }
-            self._commits = commit_states(same_version)
+            self._commits = commit_states(same_version, releases=releases)
             self._remoteResult.emit(combined, remotes, errors)
 
         def worker() -> None:
@@ -784,7 +797,8 @@ class UpdaterBridge(QObject):
 
         threading.Thread(target=worker, daemon=True, name="eh3d-updater-batch").start()
 
-    @Slot(result=str)
+    # a property, not a slot: the panel has to follow the selection and the language
+    @Property(str, notify=selectionChanged)
     def selectedNotes(self) -> str:
         selected = next((item for item in self._locals if item.entry.name == self._selected), None)
         if selected is None:
@@ -894,6 +908,8 @@ class UpdaterBridge(QObject):
             active["detail"] = localize(self._lang, failed_step.message) if failed_step is not None else self.text("checkpoint_failed")
             self._active_phase = active["id"]
         for result in outcome:
+            for note in getattr(result, "notes", []):
+                self._append_activity(localize(self._lang, note))
             output = getattr(result, "output", "")
             if output:
                 lines = [line.strip() for line in output.splitlines() if line.strip()]

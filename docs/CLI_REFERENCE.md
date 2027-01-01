@@ -142,7 +142,7 @@ DEMO-PROJECT-A  functional   service   python      1.2.3     -         installed
 $ eh3d-updater --cli install -h
 usage: eh3d-updater --cli install [-h] [--workspace WORKSPACE] [--no-build]
                                   [--profile PROFILE] [--preview]
-                                  [--accept-unavailable-validation]
+                                  [--accept-unavailable-validation] [--yes]
                                   project
 
 positional arguments:
@@ -193,7 +193,7 @@ $ echo $?
 ```
 $ eh3d-updater --cli update -h
 usage: eh3d-updater --cli update [-h] [--workspace WORKSPACE] [--no-build]
-                                 [--profile PROFILE] [--preview]
+                                 [--profile PROFILE] [--preview] [--yes]
                                  project
 
 positional arguments:

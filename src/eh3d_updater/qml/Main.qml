@@ -291,6 +291,34 @@ ApplicationWindow {
         onAccepted: backend.setWorkspaceUrl(selectedFolder.toString())
     }
 
+    // Closing while something is installed cuts the work off: ask first.
+    property bool closeAnyway: false
+    onClosing: function(close) {
+        if (backend.busy && !closeAnyway) {
+            close.accepted = false
+            closeDialog.open()
+        }
+    }
+
+    Dialog {
+        id: closeDialog
+        modal: true
+        anchors.centerIn: parent
+        width: 430
+        padding: 22
+        background: Rectangle { color: window.panel; radius: 16; border.color: window.border; border.width: 1 }
+        contentItem: ColumnLayout {
+            spacing: 14
+            LabelText { text: ui("confirm_close_body"); wrapMode: Text.WordWrap; Layout.fillWidth: true }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                GameButton { text: ui("confirm_cancel_button"); accent: "#27445d"; onClicked: closeDialog.close() }
+                GameButton { text: ui("confirm_close_button"); onClicked: { window.closeAnyway = true; window.close() } }
+            }
+        }
+    }
+
     Dialog {
         id: confirmDialog
         modal: true
@@ -605,7 +633,7 @@ ApplicationWindow {
                         }
                     }
                     Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 72; radius: 9; color: window.panelAlt
-                        LabelText { anchors.fill: parent; anchors.margins: 11; text: backend.selectedNotes(); color: window.textMuted; font.pixelSize: 10; wrapMode: Text.WordWrap; elide: Text.ElideRight }
+                        LabelText { anchors.fill: parent; anchors.margins: 11; text: backend.selectedNotes; color: window.textMuted; font.pixelSize: 10; wrapMode: Text.WordWrap; elide: Text.ElideRight }
                     }
                 }
             }

@@ -14,9 +14,13 @@ does the remote branch point at a commit this checkout does not have?
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
+
+from .version_parse import Version
 
 #: Same as the checkout: there is new work on the remote.
 SAME = "same"
@@ -66,10 +70,47 @@ def remote_head(path: Path, remote: str = "origin") -> str | None:
     return None
 
 
-def commit_state(path: Path) -> str:
-    """SAME, NEW_COMMITS, AHEAD or UNKNOWN for the checkout at `path`."""
+_RELEASE_TAG = re.compile(r"^refs/tags/(v[0-9]{1,9}(?:\.[0-9]{1,9}){2,3})(\^\{\})?$")
+
+
+def latest_release(path: Path, remote: str = "origin") -> tuple[str, str] | None:
+    """The newest release tag of the remote and its commit (``git ls-remote --tags``), or None when there is none or it cannot be asked.
+    Only whole `vX.Y.Z` or `vX.Y.Z.N` names count, ordered as numbers."""
+    result = _git(path, "ls-remote", "--tags", remote)
+    if result is None or result.returncode != 0:
+        return None
+    found: dict[str, str] = {}
+    for line in result.stdout.splitlines():
+        sha, _, ref = line.partition("\t")
+        match = _RELEASE_TAG.match(ref.strip())
+        # the ^{} line of an annotated tag names the commit and wins over the line of the tag object
+        if match and (match.group(2) or match.group(1) not in found):
+            found[match.group(1)] = sha.strip()
+    if not found:
+        return None
+    newest = max(found, key=lambda tag: tuple(int(part) for part in (tag[1:] + ".0").split(".")[:4]))
+    return newest, found[newest]
+
+
+def apply_release_versions(paths: dict[str, Path], remotes: dict) -> None:
+    """Puts the version of the newest release tag in place of the version of the branch, for the installed checkouts."""
+    for name, path in paths.items():
+        status = remotes.get(name)
+        if status is None or status.version is None or not (path / ".git").is_dir():
+            continue
+        release = latest_release(path)
+        if release is not None:
+            remotes[name] = replace(status, version=Version.from_string(release[0][1:]))
+
+
+def commit_state(path: Path, *, releases: bool = False) -> str:
+    """SAME, NEW_COMMITS, AHEAD or UNKNOWN for the checkout at `path`, against the remote's branch or, with `releases`, its newest release."""
     local = local_head(path)
-    remote = remote_head(path)
+    if releases:
+        release = latest_release(path)
+        remote = release[1] if release is not None else None
+    else:
+        remote = remote_head(path)
     if local is None or remote is None:
         return UNKNOWN
     if local == remote:
@@ -86,10 +127,10 @@ def commit_state(path: Path) -> str:
     return AHEAD if contained.returncode == 0 else NEW_COMMITS
 
 
-def commit_states(paths: dict[str, Path], *, workers: int = 8) -> dict[str, str]:
+def commit_states(paths: dict[str, Path], *, workers: int = 8, releases: bool = False) -> dict[str, str]:
     """`commit_state` for several checkouts at once, keyed like `paths`."""
     if not paths:
         return {}
     with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="eh3d-commits") as pool:
-        futures = {name: pool.submit(commit_state, path) for name, path in paths.items()}
+        futures = {name: pool.submit(commit_state, path, releases=releases) for name, path in paths.items()}
         return {name: future.result() for name, future in futures.items()}

@@ -34,10 +34,10 @@ import os
 import sys
 from pathlib import Path
 
-from . import __version__, commits, common_gate, logs, packages, packages_cli, profiles, settings
+from . import __version__, commits, common_gate, logs, packages, packages_cli, profiles, settings, signature
 from .dependencies import DependencyError, install_order
 from .detect import LocalStatus, discover_workspace
-from .evidence import export_evidence, verify_chain
+from .evidence import export_evidence, has_records, verify_chain
 from .github_client import RemoteStatus, discover_remote_projects, fetch_all
 from .install import (
     InstallError,
@@ -48,6 +48,7 @@ from .install import (
     plan_install,
     preview_update,
     restore_backup,
+    recover_interrupted_promotions,
 )
 from .notify import send_notification
 from .registry import COMMON_REPO
@@ -106,11 +107,17 @@ def _same_version(local: LocalStatus, remote: RemoteStatus | None) -> bool:
 
 def _commit_states(locals_: list[LocalStatus], remotes: dict[str, RemoteStatus]) -> dict[str, str]:
     """For every installed project whose version equals GitHub's, whether
-    the remote has commits the checkout does not (one `git ls-remote` each)."""
+    the remote has commits the checkout does not (one `git ls-remote` each).
+    With the release policy what is installed is the newest release tag, not the
+    branch: `remotes` then carries the version of that tag, and the commits are
+    compared with it."""
+    releases = signature.current_policy().release_tags
+    if releases:
+        commits.apply_release_versions({ls.entry.name: ls.path for ls in locals_ if ls.installed}, remotes)
     same = {
         ls.entry.name: ls.path for ls in locals_ if _same_version(ls, remotes.get(ls.entry.name))
     }
-    return commits.commit_states(same)
+    return commits.commit_states(same, releases=releases)
 
 
 def _state_label(local: LocalStatus, remote: RemoteStatus | None, commit: str | None = None) -> str:
@@ -314,12 +321,13 @@ def cmd_check(args: argparse.Namespace) -> int:
     if profile is not None:
         installed = [status for status in installed if profile.allows(status.entry.name)]
     remotes = fetch_all([status.entry for status in installed])
+    # first, because with the release policy it puts the released versions in `remotes`
+    commit_map = _commit_states(installed, remotes)
     pending: list[str] = []
     for status in installed:
         remote = remotes.get(status.entry.name)
         if remote is not None and remote.version is not None and status.version is not None and status.version < remote.version:
             pending.append(f"{status.entry.name} {status.version} -> {remote.version}")
-    commit_map = _commit_states(installed, remotes)
     unchecked: list[str] = []
     for status in installed:
         name = status.entry.name
@@ -395,7 +403,9 @@ def cmd_evidence(args: argparse.Namespace) -> int:
         print(f"Evidence exported to {destination}")
     for problem in problems:
         print(f"PROBLEM {problem}", file=sys.stderr)
-    if not problems:
+    if not has_records(workspace_root):
+        print(f"No attempt is recorded in {workspace_root}: there is nothing to verify.")
+    elif not problems:
         print("Evidence chain intact.")
     return 1 if problems else 0
 
@@ -418,6 +428,10 @@ def _install_or_update(args: argparse.Namespace, *, expect_installed: bool) -> i
         # An explicit, per-run opt-in: the install still refuses by default.
         os.environ["EH3D_UPDATER_ACCEPT_UNAVAILABLE_VALIDATION"] = "1"
     workspace_root = Path(args.workspace).resolve() if args.workspace else default_workspace_root()
+    if not getattr(args, "preview", False):
+        # an update cut between its two renames leaves no folder: it is finished or undone before asking whether the project is there
+        for line in recover_interrupted_promotions(workspace_root):
+            print(line)
     local_discovery = discover_workspace(workspace_root)
     local_by_name = {status.entry.name: status.entry for status in local_discovery.projects}
     entry = local_by_name.get(args.project)
@@ -475,6 +489,9 @@ def _install_or_update(args: argparse.Namespace, *, expect_installed: bool) -> i
         print("Nothing was changed. Run the same command without --preview to apply it.")
         return 0
 
+    if not getattr(args, "preview", False) and not packages_cli.confirm(args, "Update" if expect_installed else "Install", f"{entry.name} in {workspace_root}"):
+        return 1
+
     if entry.note:
         print(f"Note: {entry.note}")
     if expect_installed or not getattr(args, "preview", False):
@@ -515,8 +532,6 @@ def _install_or_update(args: argparse.Namespace, *, expect_installed: bool) -> i
 
 def signature_summary() -> str:
     """The one line `status` prints about the commit-signature policy in force."""
-    from . import signature
-
     policy = signature.current_policy()
     if policy.release_tags:
         return "Signatures: release (only the newest release tag signed with the release key is installed; `signature` shows how to change it)"
@@ -527,13 +542,13 @@ def signature_summary() -> str:
 
 def cmd_signature(args: argparse.Namespace) -> int:
     """Shows the signature policy in force and, with `--set`, saves `release`, `warn` or `require` in the settings file."""
-    from . import signature
-
     if args.set:
         if signature.mode_locked_by_environment():
             print("EH3D_UPDATER_REQUIRE_SIGNED is set and wins over the saved choice: unset it first, nothing was saved.", file=sys.stderr)
             return 1
-        signature.save_policy_mode(args.set)
+        if not signature.save_policy_mode(args.set):
+            print(f"The settings file could not be written: nothing was saved, commit signatures are not '{args.set}'.", file=sys.stderr)
+            return 1
         print(f"Saved: commit signatures are now '{args.set}'.")
     for line in signature.describe_policy(signature.current_policy()):
         print(line)
@@ -589,6 +604,7 @@ def build_parser() -> argparse.ArgumentParser:
     update_p.set_defaults(func=cmd_update)
 
     for sub in (install_p, update_p):
+        sub.add_argument("--yes", action="store_true", help="Do not ask before changing anything (needed when nobody is at a terminal; EH3D_UPDATER_ASSUME_YES=1 does the same).")
         sub.add_argument("--version", help="Folder of releases only: this release instead of the newest one.")
         sub.add_argument(
             "--allow-downgrade", action="store_true",

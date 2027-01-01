@@ -28,8 +28,9 @@ import subprocess
 import os
 import time
 from contextlib import contextmanager
-from shutil import Error as ShutilError, copy2, copytree, rmtree
-from dataclasses import dataclass
+from shutil import Error as ShutilError, copy2, copytree, disk_usage, rmtree
+from dataclasses import dataclass, field
+from filecmp import cmp as same_content
 from pathlib import Path
 from typing import Callable, Iterator, Mapping
 from uuid import uuid4
@@ -87,6 +88,8 @@ class InstallResult:
     output: str = ""
     #: True when a build-test reported that it could not validate (see BUILD_TEST_UNAVAILABLE_EXIT), as opposed to having failed.
     unavailable: bool = False
+    #: Things the person has to know about a good result (files that stayed in the previous installation, for one).
+    notes: list[str] = field(default_factory=list)
 
 
 def _stop_tree(process: subprocess.Popen) -> None:
@@ -117,6 +120,10 @@ def _run(
         kwargs.update({"capture_output": True, "text": True, "encoding": "utf-8", "errors": "replace"})
     # A git that wants a password must fail at once instead of waiting for a person who is not at the keyboard.
     kwargs["env"] = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    if not cmd or Path(cmd[0]).stem.lower() != "git":
+        # a script of a project that is being built has no use for the person's GitHub token
+        for name in [name for name in kwargs["env"] if name.upper() in ("GITHUB_TOKEN", "GH_TOKEN")]:
+            del kwargs["env"][name]
     # The GUI is started with pythonw on Windows. Do not let git or a child
     # build script create a surprise console while its output is captured for
     # the in-window checkpoint log.
@@ -569,6 +576,77 @@ def _carry_over_local_data(old_path: Path, staging_path: Path, *, progress: Prog
         _checkpoint(progress, "validation", "cp_carried", count=carried)
 
 
+#: Folders whose content is made again by a build or a run: nobody keeps data there, so they are not worth a word.
+_REGENERATED_DIR_NAMES = {".git", "node_modules", ".venv", "venv", "__pycache__", ".next", ".cache", ".pytest_cache", ".mypy_cache"}
+#: Build output folders: a file of these that the new version lacks is named, one that it has rebuilt is not.
+_BUILD_DIR_NAMES = {"build", "target"}
+_LISTED_FILES = 10
+
+
+def _left_behind(old_path: Path, new_path: Path) -> list[str]:
+    """The local files of the installation in use that the candidate does not hold as they are: a name that the new version ships
+    with other content, and what sits in a build folder and was not made again. They stay in the kept installation."""
+    left: list[str] = []
+    for rel_path in _real_untracked_paths(old_path):
+        top = old_path / rel_path
+        if _is_link(top) or rel_path.split("/")[0] == "dist":
+            continue
+        found = [top] if top.is_file() else []
+        for folder, folders, files in os.walk(top):
+            folders[:] = [name for name in folders if name not in _REGENERATED_DIR_NAMES and not _is_link(Path(folder) / name)]
+            found.extend(Path(folder) / name for name in files)
+        for source in found:
+            relative = source.relative_to(old_path)
+            parts = relative.parts
+            if any(part in _REGENERATED_DIR_NAMES for part in parts):
+                continue
+            destination = new_path / relative
+            try:
+                built = any(part in _BUILD_DIR_NAMES for part in parts[:-1])
+                if destination.is_file() and (built or same_content(source, destination, shallow=False)):
+                    continue
+            except OSError:
+                pass
+            left.append(relative.as_posix())
+    return sorted(left)
+
+
+def _shown(names: list[str]) -> str:
+    return ", ".join(names[:_LISTED_FILES]) + (f" (+{len(names) - _LISTED_FILES})" if len(names) > _LISTED_FILES else "")
+
+
+def _local_only_work(path: Path, fetched: str) -> str | None:
+    """Stashes and commits that exist only in this checkout: the new copy is a clone, which has neither. None when there are none."""
+    stashes = subprocess.run(["git", "stash", "list"], cwd=str(path), check=False, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    commits = subprocess.run(
+        ["git", "rev-list", "--count", "--branches", "--not", fetched, "--remotes", "--tags"],
+        cwd=str(path), check=False, capture_output=True, text=True, timeout=60,
+    )
+    if stashes.returncode != 0 or commits.returncode != 0:
+        return "git could not list them"
+    held = len(stashes.stdout.splitlines())
+    own = int(commits.stdout.strip() or 0)
+    if not held and not own:
+        return None
+    return f"stashes: {held}, commits: {own}"
+
+
+def _folder_size(path: Path) -> int:
+    total = 0
+    for folder, folders, files in os.walk(path):
+        folders[:] = [name for name in folders if not _is_link(Path(folder) / name)]
+        for name in files:
+            try:
+                total += os.lstat(os.path.join(folder, name)).st_size
+            except OSError:
+                pass
+    return total
+
+
+#: Room asked for on top of the copy of the installation, for what the build writes.
+_DISK_MARGIN_BYTES = 100 * 1024 * 1024
+
+
 def _validated_manifest_text(text: str, entry: ProjectEntry) -> ProjectManifest:
     """Parse the repository-owned manifest used as an update precondition.
 
@@ -789,6 +867,13 @@ def clone_or_pull(
     # clone` would otherwise point at `path` itself, not path's real
     # upstream - fetching "origin" there would silently fetch nothing
     # new and validate the WRONG, stale candidate).
+    own_work = _local_only_work(path, fetched)
+    if own_work is not None:
+        return InstallResult(False, coded("local_work", path=str(path), detail=own_work))
+    needed, free = _folder_size(path) + _DISK_MARGIN_BYTES, disk_usage(workspace_root).free
+    if free < needed:
+        return InstallResult(False, coded("disk_space", path=str(workspace_root), need=needed // (1024 * 1024), free=free // (1024 * 1024)))
+
     staging_path = workspace_root / f".{entry.name}.update-{uuid4().hex}"
     _checkpoint(progress, "source", "cp_clone_for_verify")
     # --no-hardlinks: a plain `git clone --local` hardlinks object files
@@ -902,6 +987,8 @@ def clone_or_pull(
     # live checkout nor a clear indication of which path holds the real
     # one.
     backup_path = workspace_root / f"{entry.name}.backup-{uuid4().hex[:8]}"
+    left = _left_behind(path, staging_path)
+    notes = [coded("not_carried", backup=str(backup_path), files=_shown(left))] if left else []
     sha_label = candidate_sha[:12]
     # a service is only expected to answer after the update when it answered before it: one that was not running says nothing about the new version
     health_url = _health_check_url_for(entry)
@@ -963,15 +1050,18 @@ def clone_or_pull(
         )
     rollback.end(workspace_root, entry.name)
     if health_url:
+        # nothing restarted the service, so the one that answers is the program that was running before: never called a check of the new version
         return InstallResult(
             True,
-            coded("updated_health", path=str(path), version=candidate.version, commit=sha_label, reason="it answers", backup=str(backup_path)),
+            coded("updated_health", path=str(path), version=candidate.version, commit=sha_label, url=health_url, backup=str(backup_path)),
             build_result.output,
+            notes=notes,
         )
     return InstallResult(
         True,
         coded("updated", path=str(path), version=candidate.version, commit=sha_label, backup=str(backup_path)),
         build_result.output,
+        notes=notes,
     )
 
 
@@ -1203,12 +1293,17 @@ def _install_or_update_locked(
     leftovers_before = set(_orphan_staging(workspace_root, entry.name))
     try:
         results = [clone_or_pull(entry, workspace_root, verify_build=build, progress=progress)]
-    except BaseException:
+    except BaseException as exc:
         # An exception that escapes mid-flow must not strand its hidden
         # staging folder in the workspace.
         for stray in _orphan_staging(workspace_root, entry.name):
             if stray not in leftovers_before:
                 _rmtree_best_effort(stray)
+        # a run that was stopped (time limit, no git, full disk) is an attempt too
+        record_attempt(
+            workspace_root, project=entry.name, before=before, after=installed_state(workspace_root / entry.name),
+            ok=False, message=str(exc) or type(exc).__name__,
+        )
         raise
     if results[0].ok and build and not was_existing_checkout:
         try:
@@ -1229,6 +1324,7 @@ def _install_or_update_locked(
         _checkpoint(progress, "build", "cp_build_already")
     elif results[0].ok:
         _checkpoint(progress, "build", "cp_build_skipped")
+    results.extend([InstallResult(True, note) for result in results for note in result.notes])
     record_attempt(
         workspace_root,
         project=entry.name,
@@ -1427,7 +1523,7 @@ def _restore_backup_locked(name: str, workspace_root: Path, backup: str | None) 
 # ---------------------------------------------------------------------------
 
 #: Paths whose changes matter most before approving an update: what gets run.
-_BUILD_PATHSPECS = ("build-test.*", "build*.sh", "build*.bat", "tools", "scripts")
+_BUILD_PATHSPECS = ("build-test.*", "build*.sh", "build*.bat", "test.sh", "test.bat", "tools", "scripts")
 
 
 def plan_install(entry: ProjectEntry, workspace_root: Path, missing_needed: list[ProjectEntry], *, build: bool = True) -> list[str]:

@@ -12,7 +12,7 @@ The way to get the suite and keep it current on the computers of the people who 
 * Compares the version of each local checkout with the one on GitHub and notices new commits at the same version.
 * Installs and updates one project at a time after a confirmation: the update is cloned, merged without force, built and checked in a staging clone before the live installation is touched, and the previous installation is kept.
 * Installs the sibling repositories that a manifest lists first, in dependency order, and stops with an error on a missing sibling or a cycle.
-* Keeps an evidence log whose lines are chained, so that an edited, removed or reordered line is found, and applies an optional policy on signed commits.
+* Keeps an evidence log whose lines are chained, so that an edited, removed or reordered line is found, and applies the signature policy: by default only a signed release is installed.
 * Follows a station profile that lists the projects a machine works with, and shows the same in a window in eight languages and in a command line that needs only the standard library.
 
 ## What it will not do
