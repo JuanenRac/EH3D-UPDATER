@@ -4,6 +4,12 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+## [0.1.8] - Installations that ask first, keep your work and survive a cut
+
+**Safety:** `install` and `update` ask before they touch anything, an update is refused when a checkout holds work of yours, and the files you added to an installed release are carried to the new one.
+
+**New:** `verify` compares an installed release with what it brought, `update --reinstall` puts the version in use in place again, and power cuts, cut answers and moved tags are told.
+
 ### Added
 
 - **`verify <project>`** compares the files of an installed release with the list of what it brought, and **`update <project> --reinstall`** puts the version in use in place again, keeping what you added and setting the damaged copy aside.
