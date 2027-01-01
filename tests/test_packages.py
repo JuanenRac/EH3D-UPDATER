@@ -245,7 +245,7 @@ def test_only_the_package_of_this_architecture_and_what_is_for_any_are_taken(wor
     ])
     assert packages.install(NAME).ok
     found = sorted(path.relative_to(target / NAME / "1.0.0").as_posix() for path in (target / NAME / "1.0.0").rglob("*") if path.is_file())
-    assert found == ["app/program", "eh3d-release.json", "eh3d-release.json.sig", "kit/part"]
+    assert found == [packages.FILES_LIST, "app/program", "eh3d-release.json", "eh3d-release.json.sig", "kit/part"]
 
 
 def test_a_release_without_a_package_for_this_computer_is_refused(world):

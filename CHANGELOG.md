@@ -4,6 +4,29 @@ All notable changes to this project are documented here.
 
 ## [Unreleased]
 
+### Security
+
+- **`install` and `update` ask before they touch anything,** also with source checkouts: the question names the project and the folder. `--yes` (or `EH3D_UPDATER_ASSUME_YES=1`) answers it; without a terminal and without it nothing is installed. A script that ran them unattended needs the option now.
+
+### Fixed
+
+- **An update is refused when a checkout holds work of yours that a new copy would not have** (stashes, commits on branches of your own), and before it starts when the disk has no room for the replacement and the kept copy.
+- **Files that stay only in the kept previous installation are named** after an update, instead of being left there without a word.
+- **Files you added or changed inside an installed release are carried to the new release,** without replacing what the release itself changed; what is not carried is named.
+- **The evidence log holds:** two runs at once no longer break the chain, a line cut by a power loss costs that line only, and a folder without a log is no longer reported as intact.
+- **An attempt that is stopped (Ctrl+C) is recorded** in the evidence log.
+- **`check` and the window compare against the release that would be installed** when only signed releases are, not against the tip of the branch.
+- **The window** asks before closing while work is running, does not change folder in the middle of it, and says what an update left behind.
+- **A repository with its own `test.sh` or `test.bat` changing is shown** in the preview with the other build files.
+- **The READMEs and documents say that only a signed release is installed by default.**
+- **`signature --set` and `source --set` fail (exit 1) when the choice could not be saved,** and a settings file that does not read is kept as `.unreadable` instead of being written over.
+- **A damaged record of an installation from releases is no longer read as "not installed":** it is worked out from the version folders, and said.
+- **`update` finishes or undoes a change that was cut half way before asking whether the project is installed.**
+- **A release candidate tag such as `v1.2.0-rc1` is not taken for a release.**
+- **The notes panel of the window follows the selected project and the language.**
+- **`run.bat` returns the exit code of the program** and works from a checkout that was not installed.
+- **The build scripts of a project no longer receive `GITHUB_TOKEN` or `GH_TOKEN`.**
+
 ## [0.1.7] - Local data kept through updates and honest check results
 
 ### Before updating

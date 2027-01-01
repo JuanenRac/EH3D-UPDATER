@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -131,6 +132,23 @@ def check(args: argparse.Namespace) -> int:
     return EXIT_UPDATES_AVAILABLE
 
 
+def confirm(args: argparse.Namespace, verb: str, what: str) -> bool:
+    """Asks before anything is changed. Without a terminal nobody can answer, so `--yes` (or EH3D_UPDATER_ASSUME_YES=1) has to say it."""
+    if getattr(args, "yes", False) or os.environ.get("EH3D_UPDATER_ASSUME_YES") == "1":
+        return True
+    if sys.stdin is None or not sys.stdin.isatty():
+        print(f"Nothing was changed: {verb.lower()} asks first and there is no terminal to answer it. Add --yes to go on without asking.", file=sys.stderr)
+        return False
+    try:
+        answer = input(f"{verb} {what}? [y/N] ")
+    except EOFError:
+        answer = ""
+    if answer.strip().lower() in ("y", "yes"):
+        return True
+    print("Nothing was changed.", file=sys.stderr)
+    return False
+
+
 def install_or_update(args: argparse.Namespace, *, expect_installed: bool) -> int:
     target = _target(args)
     try:
@@ -170,12 +188,16 @@ def install_or_update(args: argparse.Namespace, *, expect_installed: bool) -> in
             print(f"  {item.sha256}  {item.name}  {item.size} bytes")
         print("Nothing was changed. Run the same command without --preview to apply it.")
         return 0
+    if not confirm(args, "Update" if expect_installed else "Install", f"{args.project} in {target}"):
+        return 1
     options = {"version": args.version, "allow_downgrade": getattr(args, "allow_downgrade", False), "progress": lambda _phase, message: print(f"  {message}")}
     if _releases():
         result = release_download.install(args.project, target, **options)
     else:
         result = packages.install(args.project, packages.packages_root(), target, **options)
     print(("OK  " if result.ok else "FAIL ") + result.message)
+    for note in result.notes:
+        print("NOTE " + note)
     return 0 if result.ok else 1
 
 
@@ -206,7 +228,9 @@ def source(args: argparse.Namespace) -> int:
         print(f"{changes['packages_root']} is not a folder: nothing was saved.", file=sys.stderr)
         return 1
     if changes:
-        save_settings(**changes)
+        if not save_settings(**changes):
+            print("The settings file could not be written: nothing was saved.", file=sys.stderr)
+            return 1
         print("Saved.")
     if packages.update_source() == packages.SOURCE_PACKAGES:
         print("Source: packages (the signed releases of a folder; no GitHub and no network).")

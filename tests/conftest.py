@@ -19,6 +19,8 @@ def _signature_policy_off(monkeypatch, tmp_path_factory):
     monkeypatch.setenv("EH3D_UPDATER_REQUIRE_SIGNED", "0")
     # the tests of the git checkouts say so; the tests of the folder of releases set their own source
     monkeypatch.setenv("EH3D_UPDATER_UPDATE_SOURCE", "github")
+    # no test has a person to answer the question before an install or update: those of the question remove it
+    monkeypatch.setenv("EH3D_UPDATER_ASSUME_YES", "1")
     for name in ("EH3D_UPDATER_PACKAGES_ROOT", "EH3D_UPDATER_PACKAGES_DIR", "EH3D_UPDATER_PACKAGES_ARCH", "EH3D_UPDATER_SOURCE_BASE"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.delenv("EH3D_UPDATER_ALLOWED_SIGNERS", raising=False)

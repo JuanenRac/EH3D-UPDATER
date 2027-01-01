@@ -304,6 +304,8 @@ def test_a_service_that_keeps_answering_keeps_the_update(tmp_path: Path, monkeyp
     remote, _ = _update(tmp_path, monkeypatch)
     result = install.clone_or_pull(_with_health(service.server_address[1]), remote.workspace)
     assert result.ok and result.message.code == "updated_health", result.message
+    # what answered is the program that was already running: it is not taken as proof of the new version
+    assert "restart it" in str(result.message) and f":{service.server_address[1]}/health" in str(result.message)
     assert git("status", "--porcelain", cwd=remote.checkout) == ""
 
 

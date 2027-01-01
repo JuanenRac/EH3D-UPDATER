@@ -24,11 +24,11 @@ GPL-3.0-or-later - see LICENSE
 
 ---
 
-**Verificação de honestidade - o que funciona hoje:** uma linha de comandos e uma janela Qt Quick que encontram os repositórios EH3D pelos seus manifestos `eh3d.project.json`, comparam cada cópia local com o GitHub e instalam ou atualizam um de cada vez após uma confirmação. A atualização é clonada, fundida sem forçar, e construída e verificada primeiro num clone de preparação, e a instalação anterior fica guardada como cópia de segurança. É o atualizador dos outros ecossistemas da família com os nomes do EH3D, com 917 testes que correm num computador com um GitHub simulado e repositórios locais. Ainda não foi usado para trabalho real e nunca instalou nem atualizou um projeto a partir do GitHub real.
+**Verificação de honestidade - o que funciona hoje:** uma linha de comandos e uma janela Qt Quick que encontram os repositórios EH3D pelos seus manifestos `eh3d.project.json`, comparam cada cópia local com o GitHub e instalam ou atualizam um de cada vez após uma confirmação. A atualização é clonada, fundida sem forçar, e construída e verificada primeiro num clone de preparação, e a instalação anterior fica guardada como cópia de segurança. É o atualizador dos outros ecossistemas da família com os nomes do EH3D, com 946 testes que correm num computador com um GitHub simulado e repositórios locais. Ainda não foi usado para trabalho real e nunca instalou nem atualizou um projeto a partir do GitHub real.
 
 ---
 
-> **Estado de segurança (safety) e de segurança informática:** substitui ficheiros na tua máquina e executa a verificação de construção do que instala, por isso só o faz após uma confirmação explícita, nunca sobre uma cópia com alterações locais, e regista cada tentativa num registo de evidências que não leva segredos. Só verifica a assinatura de um commit se escolheres essa política; não é um sistema de segurança (safety) e não controla nenhuma máquina.
+> **Estado de segurança (safety) e de segurança informática:** substitui ficheiros na tua máquina e executa a verificação de construção do que instala, por isso só o faz após uma confirmação explícita, nunca sobre uma cópia com alterações locais, e regista cada tentativa num registo de evidências que não leva segredos. Por omissão só instala uma release assinada; não é um sistema de segurança (safety) e não controla nenhuma máquina.
 
 ## 📋 Num relance
 
@@ -36,7 +36,7 @@ GPL-3.0-or-later - see LICENSE
 |---|---|
 | Versão | `0.1.7` |
 | Maturidade | Funcional |
-| Testes | 917 |
+| Testes | 946 |
 | Tecnologias | Python 3.10+ / PySide6 / Qt Quick |
 | Em hardware real | Não se aplica: corre no PC da pessoa que o usa |
 
@@ -51,11 +51,11 @@ Cada linha é uma parte deste repositório e a luz diz até onde chega hoje. É 
 | Área | Estado | O que significa aqui |
 |---|---|---|
 | Software | 🟡 | Uma linha de comandos e uma janela Qt Quick encontram os repositórios EH3D pelos seus manifestos, comparam-nos com o GitHub e instalam ou atualizam um de cada vez, com um clone de preparação e uma cópia da instalação anterior. |
-| Testes | 🟡 | Passam 917 testes (`pytest`), com um GitHub simulado e repositórios locais (sem rede); alguns são ignorados quando falta um repositório vizinho de que precisam. Uma campanha com semente fixa faz falhar um comando de uma atualização num passo escolhido, de duas maneiras, e verifica que a instalação nunca fica a meio e que a execução seguinte conclui a atualização. |
+| Testes | 🟡 | Passam 946 testes (`pytest`), com um GitHub simulado e repositórios locais (sem rede); alguns são ignorados quando falta um repositório vizinho de que precisam. Uma campanha com semente fixa faz falhar um comando de uma atualização num passo escolhido, de duas maneiras, e verifica que a instalação nunca fica a meio e que a execução seguinte conclui a atualização. |
 | Descoberta | 🟡 | Os repositórios públicos são só candidatos: um projeto entra no ecossistema quando o seu `eh3d.project.json` da raiz valida e diz `EH3D`; testado contra uma listagem simulada, não executado contra o GitHub real. |
 | Uso real | 🟠 | Ainda não foi usado para trabalho real e nunca instalou nem atualizou um projeto a partir do GitHub real; só existem poucos repositórios EH3D para instalar. |
 | Interface | 🟡 | A janela funciona em oito idiomas e a sua ponte Python está coberta por testes; a linha de comandos só precisa da biblioteca padrão. |
-| Segurança | 🟡 | Nada muda sem confirmação nem sobre uma cópia com alterações locais, as fusões nunca forçam e um registo de evidências mostra as linhas editadas ou reordenadas; a política de commits assinados é opcional e não houve revisão independente. |
+| Segurança | 🟡 | Nada muda sem confirmação nem sobre uma cópia com alterações locais, as fusões nunca forçam e um registo de evidências mostra as linhas editadas ou reordenadas; por omissão só é instalada uma release assinada (`signature --set warn` alivia isso), e não houve revisão independente. |
 | Integração | 🟡 | O ELECTRO-HOBBY-3D-UPDATER passa-lhe os projetos EH3D; essa passagem não foi executada contra uma cópia real. |
 | Hardware real | 🟡 | Não se aplica: corre no PC da pessoa que o usa. |
 | Documentação | 🟡 | README em oito idiomas, a referência da linha de comandos e o guia da janela. |
@@ -64,7 +64,7 @@ Cada linha é uma parte deste repositório e a luz diz até onde chega hoje. É 
 
 * **Encontra os projetos pelos seus manifestos:** os repositórios públicos do proprietário no GitHub são só uma lista de candidatos; um é um projeto quando o seu `eh3d.project.json` da raiz valida e declara o ecossistema `EH3D`, por isso um repositório novo aparece por ter um manifesto e nada nesta ferramenta enumera os projetos. Em local, o nome de uma pasta nunca basta para entrar no ecossistema.
 * **Compara a máquina com o GitHub:** de cada projeto lê a versão da cópia local e a do ramo por omissão do GitHub, e diz se está instalado, atualizado, desatualizado ou com commits novos (uma versão igual com commits novos é detetada com um `git ls-remote`).
-* **Instala e atualiza um projeto de cada vez, após uma confirmação:** a substituta é construída e verificada num clone de preparação antes de tocar na instalação em uso, e a anterior fica guardada como cópia que se pode restaurar a partir da janela ou com `restore-backup`.
+* **Instala e atualiza um projeto de cada vez, após uma confirmação:** a substituta é construída e verificada num clone de preparação antes de tocar na instalação em uso, e a anterior fica guardada como cópia que se pode restaurar a partir da janela ou com `restore-backup`. Os ficheiros que acrescentaste ou alteraste numa release instalada passam para a nova; uma atualização é recusada quando não há espaço no disco ou quando uma cópia tem stashes ou commits teus.
 * **Os lotes também se confirmam:** *Instalar tudo o que falta* e *Atualizar tudo o que está desatualizado* são ações separadas e sequenciais pelo mesmo caminho de segurança. Nada se atualiza em segundo plano.
 * **Um registo de evidências e uma política opcional de commits assinados:** cada tentativa é escrita num registo que depois se pode verificar à procura de linhas editadas, removidas ou reordenadas.
 * **Perfis de posto:** um perfil com nome lista os projetos com que uma máquina trabalha, e a janela e os comandos seguem-no.
@@ -144,11 +144,11 @@ Como as partes deste repositório se encaixam: quem o usa, o que contém e de qu
 
 | Ameaça | Defesa |
 |---|---|
-| Uma atualização indesejada ou de surpresa | nada corre em segundo plano: `install` e `update` recebem um nome de projeto e uma confirmação, e os botões de lote da janela são separados, sequenciais e confirmados |
+| Uma atualização indesejada ou de surpresa | nada corre em segundo plano: `install` e `update` recebem um nome de projeto e uma confirmação (na linha de comandos uma pergunta, ou `--yes`; sem terminal nada é instalado sem ela), e os botões de lote da janela são separados, sequenciais e confirmados |
 | Um candidato estragado a substituir uma instalação que funcionava | o candidato é clonado, fundido sem forçar, construído e verificado num clone de preparação; a pasta em uso só é trocada depois, com duas mudanças de nome, e a anterior fica guardada como cópia restaurável |
 | Perder trabalho local | uma cópia com alterações locais ou um ramo divergente nunca é substituída: a atualização falha em voz alta |
 | Um repositório que finge fazer parte da suite | um repositório só entra quando o seu manifesto da raiz valida e declara `EH3D`; um candidato com versão inferior à instalada é recusado |
-| Um commit de origem desconhecida | política opcional: com `EH3D_UPDATER_REQUIRE_SIGNED=1` (ou a definição) e um ficheiro de signatários permitidos um commit tem de estar assinado; por omissão um não assinado é instalado com um aviso, e `update --preview` mostra antes o estado da assinatura |
+| Um commit de origem desconhecida | por omissão só é instalada uma release assinada com a chave de releases; `warn` instala o ramo e avisa quando não está assinado, `require` (ou `EH3D_UPDATER_REQUIRE_SIGNED=1`) com um ficheiro de signatários permitidos recusa um commit sem assinatura; `update --preview` mostra antes o estado da assinatura |
 | Adulterar o registo do que aconteceu | cada tentativa de instalação ou atualização é uma linha de um registo de evidências que leva o hash da linha anterior; `evidence` verifica a cadeia e termina com 1 quando uma linha foi editada, removida ou reordenada Limite: a cadeia não tem chave nem âncora externa, pelo que apagar as últimas linhas (ou recalcular toda a cadeia) não é detetado. A cadeia deteta acidentes, não ataques: é um registo contra erros, não uma defesa contra quem edita os ficheiros de propósito. |
 | Fuga de segredos | o registo de evidências não leva segredos; o GitHub lê-se sem token (um `GITHUB_TOKEN` opcional só sobe o limite de pedidos); a ferramenta nunca o imprime |
 | Um script de validação que não pode correr aqui | uma instalação que não se pode validar porque falta uma ferramenta é recusada a menos que a aceites (a definição `validation_unavailable` ou `EH3D_UPDATER_ACCEPT_UNAVAILABLE_VALIDATION=1`) |
@@ -156,7 +156,7 @@ Como as partes deste repositório se encaixam: quem o usa, o que contém e de qu
 | Uma versão nova que não arranca | é arrancada antes de ocupar o lugar e, se falhar, mantém-se a versão em uso; isso mostra que carrega, não que funcione |
 | Uma transferência alterada | apenas HTTPS para o GitHub; o registo e cada pacote precisam de uma assinatura válida da chave das versões, senão nada é instalado |
 
-**O que não é defendido:** o script de compilação de um projeto instalado é código desse projeto e corre com os teus direitos, por isso instala só o que for de confiança; os commits sem assinatura são aceites por omissão; e a ferramenta não teve revisão independente. Comunica uma vulnerabilidade em privado (ver [SECURITY.md](SECURITY.md)).
+**O que não é defendido:** o script de compilação de um projeto instalado é código desse projeto e corre com os teus direitos, por isso instala só o que for de confiança; com a política `warn` é instalada uma revisão sem assinatura; e a ferramenta não teve revisão independente. Comunica uma vulnerabilidade em privado (ver [SECURITY.md](SECURITY.md)).
 
 ## 🔌 Interfaces
 
@@ -207,11 +207,11 @@ Precisa de Python 3.10 ou mais recente; a janela precisa também do PySide6 (`pi
 
 Para tirar uma captura da janela sem a abrir à mão, execute-o com `--shot FICHEIRO.png` (também `--size WxH`, `--wait MS`, `--lang CODE`, `--workspace DIR`, `--replace`): abre-se com esse tamanho, guarda o PNG, não guarda definições e fecha-se sozinho (código de saída 0 se o ficheiro foi escrito, 1 se não, 2 se os argumentos estiverem errados). `--wait MS` é o tempo em milissegundos que se dá à janela para desenhar (1500 por omissão); a janela mostra um espaço de trabalho vazio (ou a pasta de `--workspace`), não consulta o GitHub e não escreve nenhum registo.
 
-`run.sh` / `run.bat` sem `--cli` abrem a janela. `install` e `update` pedem uma confirmação antes de tocar em qualquer coisa, e recebem sempre um nome de projeto.
+`run.sh` / `run.bat` sem `--cli` abrem a janela. `install` e `update` pedem uma confirmação antes de tocar em qualquer coisa (`--yes` responde-lhe em scripts), e recebem sempre um nome de projeto.
 
 ## 🧪 Testes
 
-A suite tem 917 testes que passam (`pytest tests`), e mais seis que são ignorados quando uma cópia vizinha de que precisam não está junto a esta. Correm com um GitHub simulado e repositórios locais, sem rede, e cobrem o contrato do manifesto, a descoberta, a comparação de versões e commits, a instalação e a atualização com o clone de preparação e as recusas (alterações locais, ramo divergente, versão inferior, manifesto inválido, construção que falha), as cópias de segurança e o restauro, a cadeia de evidências, a política de assinaturas, as definições e os perfis, as mensagens e os oito idiomas da janela, e a ponte Python da janela (fora do ecrã). Um teste verifica também que a árvore de ficheiros de cada README lista cada entrada versionada de primeiro nível. A CI executa-os em Linux e Windows, mais `python tools/ci_validate.py` e uma verificação de sintaxe de cada ficheiro Python. A CI executa-os também sem o ecrã em Python 3.10 e 3.13, a mais antiga e a mais recente que o pacote promete, e um comando que falha indica o seu ficheiro de registo completo.
+A suite tem 946 testes que passam (`pytest tests`), e mais seis que são ignorados quando uma cópia vizinha de que precisam não está junto a esta. Correm com um GitHub simulado e repositórios locais, sem rede, e cobrem o contrato do manifesto, a descoberta, a comparação de versões e commits, a instalação e a atualização com o clone de preparação e as recusas (alterações locais, ramo divergente, versão inferior, manifesto inválido, construção que falha), as cópias de segurança e o restauro, a cadeia de evidências, a política de assinaturas, as definições e os perfis, as mensagens e os oito idiomas da janela, e a ponte Python da janela (fora do ecrã). Um teste verifica também que a árvore de ficheiros de cada README lista cada entrada versionada de primeiro nível. A CI executa-os em Linux e Windows, mais `python tools/ci_validate.py` e uma verificação de sintaxe de cada ficheiro Python. A CI executa-os também sem o ecrã em Python 3.10 e 3.13, a mais antiga e a mais recente que o pacote promete, e um comando que falha indica o seu ficheiro de registo completo.
 
 ## 🏗️ Compilação e publicação
 

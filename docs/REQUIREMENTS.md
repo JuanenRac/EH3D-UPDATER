@@ -58,7 +58,7 @@ The check is `tests/test_requirements.py`: it reads this table, finds each test 
 
 | ID | Requirement | State | Progress | Evidence | Test | Limits |
 |---|---|---|---|---|---|---|
-| EUPD-025 | The policy on signed commits warns by default, and a required one refuses an unsigned revision. | implemented | done | host-test | `test_signature_warn::test_require_still_refuses_an_unsigned_revision` | Against a faked git; no real signing key has been used. |
+| EUPD-025 | With the policy `warn` an unsigned revision is installed with a warning, and `require` refuses it; the default installs only a signed release. | implemented | done | host-test | `test_signature_warn::test_require_still_refuses_an_unsigned_revision` | Against a faked git; no real signing key has been used. |
 | EUPD-026 | A signature by a key of unknown trust is refused unless the setting allows it. | implemented | done | host-test | `test_trust_origin_rollback::test_a_good_signature_by_a_key_of_unknown_trust_is_refused` | - |
 | EUPD-027 | Each evidence line carries the hash of the one before, and an edited, removed or reordered line is found. | implemented | done | host-test | `test_station::test_an_edited_line_is_detected` | - |
 | EUPD-028 | A damaged evidence line never stops the recording. | implemented | done | host-test | `test_evidence::test_a_damaged_last_line_never_stops_the_recording` | - |

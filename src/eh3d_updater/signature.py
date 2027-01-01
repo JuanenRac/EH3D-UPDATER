@@ -51,6 +51,7 @@ takes `release`; `0` chooses `warn`.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import tempfile
 from dataclasses import dataclass
@@ -205,6 +206,12 @@ def verify_revision(repo: Path, revision: str, policy: SignaturePolicy) -> str |
 
 
 _SSH_SIGNATURE = b"-----BEGIN SSH SIGNATURE-----"
+# only a whole release number: `v1.2.0-rc1` sorts above `v1.2.0` in git's version order and is not a release
+_RELEASE_NAME = re.compile(r"v[0-9]{1,9}(?:\.[0-9]{1,9}){2,3}")
+
+
+def _release_order(tag: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in (tag[1:] + ".0").split(".")[:4])
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
@@ -216,13 +223,13 @@ def release_candidate(repo: Path, policy: SignaturePolicy) -> tuple[str, str] | 
     the release key; otherwise why it is refused (a coded message). Only the newest tag is taken: an older signed tag is never installed in its place, and a newer
     tag that is not signed stops the installation rather than being skipped."""
     try:
-        listed = _git(repo, "tag", "--list", "v[0-9]*", "--sort=-version:refname")
+        listed = _git(repo, "tag", "--list", "v[0-9]*")
     except (OSError, subprocess.TimeoutExpired) as exc:
         return coded("release_tag_unsigned", tag="?", reason=f"could not run git tag: {exc}")
-    tags = [line.strip() for line in listed.stdout.splitlines() if line.strip()] if listed.returncode == 0 else []
+    tags = [line.strip() for line in listed.stdout.splitlines() if _RELEASE_NAME.fullmatch(line.strip())] if listed.returncode == 0 else []
     if not tags:
         return coded("release_no_tag")
-    tag = tags[0]
+    tag = max(tags, key=_release_order)
     try:
         kind = _git(repo, "cat-file", "-t", f"refs/tags/{tag}")
         raw = subprocess.run(["git", "cat-file", "tag", f"refs/tags/{tag}"], cwd=repo, capture_output=True, timeout=60)
@@ -263,14 +270,14 @@ def mode_locked_by_environment() -> bool:
     return bool(os.environ.get("EH3D_UPDATER_REQUIRE_SIGNED", "").strip())
 
 
-def save_policy_mode(mode: str) -> None:
+def save_policy_mode(mode: str) -> bool:
     """Saves the choice of the switch (`release`, `warn` or `require`) in the settings file.
 
     It writes `signature_policy` and also clears the older `require_signed_commits`, which would otherwise keep the strict mode on after the person chose `warn`.
     Any other value raises `ValueError` and nothing is saved."""
     if mode not in MODES:
         raise ValueError(f"signature mode must be one of {', '.join(MODES)}, not {mode!r}")
-    save_settings(signature_policy=mode, require_signed_commits=False)
+    return save_settings(signature_policy=mode, require_signed_commits=False)
 
 
 def describe_policy(policy: SignaturePolicy) -> list[str]:
