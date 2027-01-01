@@ -5,11 +5,9 @@
 # =============================================================================
 from __future__ import annotations
 
-import importlib
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 from eh3d_updater import install

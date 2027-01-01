@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from repo_helpers import NAME, entry, make_remote
+from repo_helpers import entry, make_remote
 from test_packages import NAME as PACKAGE
 from test_packages import _release, key, world  # noqa: F401 - fixtures
 
