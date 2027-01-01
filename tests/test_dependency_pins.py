@@ -13,6 +13,11 @@ PYPROJECT = Path(__file__).resolve().parents[1] / "pyproject.toml"
 GIT_DEPENDENCY = re.compile(r"git\+https://[^\s\"'#]+?\.git@([^\s\"'#]+)")
 
 
+def test_the_pattern_sees_a_dependency_taken_from_a_branch():
+    """Today no dependency comes from git, so the check below looks at nothing: this one shows that it would catch one."""
+    assert GIT_DEPENDENCY.findall('"pkg @ git+https://example.invalid/pkg.git@main",') == ["main"]
+
+
 def test_every_git_dependency_is_fixed_to_a_full_commit():
     text = PYPROJECT.read_text(encoding="utf-8")
     found = GIT_DEPENDENCY.findall(text)

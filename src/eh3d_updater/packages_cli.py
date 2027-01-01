@@ -85,6 +85,8 @@ def status(args: argparse.Namespace) -> int:
         print(f"{item.name:<{width}}{item.installed or '-':<12}{item.available or '-':<12}{_LABELS[item.state]}")
     print()
     print(f"{installed_count}/{len(found)} installed, {outdated} outdated")
+    if not found and not _releases():
+        print("There is no release in that folder. `source --set releases` takes the same signed packages from the GitHub releases.")
     if outdated:
         print("Run `eh3d-updater --cli update <project>` to update one by hand - never automatic.")
     return 0
@@ -190,7 +192,12 @@ def install_or_update(args: argparse.Namespace, *, expect_installed: bool) -> in
         return 0
     if not confirm(args, "Update" if expect_installed else "Install", f"{args.project} in {target}"):
         return 1
-    options = {"version": args.version, "allow_downgrade": getattr(args, "allow_downgrade", False), "progress": lambda _phase, message: print(f"  {message}")}
+    reinstall = getattr(args, "reinstall", False)
+    if reinstall and not args.version:
+        # the version in use and not whatever is newest now
+        args.version = current.version if current else None
+    options = {"version": args.version, "allow_downgrade": getattr(args, "allow_downgrade", False), "reinstall": reinstall,
+               "progress": lambda _phase, message: print(f"  {message}")}
     if _releases():
         result = release_download.install(args.project, target, **options)
     else:
@@ -199,6 +206,25 @@ def install_or_update(args: argparse.Namespace, *, expect_installed: bool) -> in
     for note in result.notes:
         print("NOTE " + note)
     return 0 if result.ok else 1
+
+
+def verify(args: argparse.Namespace) -> int:
+    """`verify <project>`: 0 when every file of the release is as it was installed, 1 otherwise."""
+    try:
+        current, missing, changed = packages.verify_installed(_target(args), args.project)
+    except (InstallError, OSError) as exc:
+        print(f"FAIL {exc.args[0] if exc.args else exc}", file=sys.stderr)
+        return 1
+    if not missing and not changed:
+        print(f"OK  {args.project} {current.version}: every file of the release is there and unchanged.")
+        return 0
+    for name in missing:
+        print(f"MISSING {name}")
+    for name in changed:
+        print(f"CHANGED {name}")
+    print(f"{args.project} {current.version}: {len(missing)} missing, {len(changed)} changed. A changed file may be a setting of yours; "
+          f"`update {args.project} --reinstall` puts the release in place again and keeps this copy aside.")
+    return 1
 
 
 def restore_backup(args: argparse.Namespace) -> int:

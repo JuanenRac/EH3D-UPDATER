@@ -37,6 +37,8 @@ SIBLINGS = (
     ("HYDRA-UMC-UPDATER", "hydra_umc_updater"),
     ("URTC-UPDATER", "urtc_updater"),
     ("ARMOR-UPDATER", "armor_updater"),
+    ("SYNWAVE-UPDATER", "synwave_updater"),
+    ("NEXUSWAVE-UPDATER", "nexuswave_updater"),
 )
 
 

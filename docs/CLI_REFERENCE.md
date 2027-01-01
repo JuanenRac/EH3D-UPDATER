@@ -12,13 +12,13 @@ illustrative of the shape, with made-up project names and versions.
 ```
 $ eh3d-updater --cli -h
 usage: eh3d-updater --cli [-h] [--version] [--log-file FILE] [--no-log]
-                          {status,install,update,check,clean-backups,restore-backup,signature,evidence} ...
+                          {status,install,update,check,clean-backups,restore-backup,signature,verify,evidence} ...
 
 Detects, installs, and manually updates the EH3D ecosystem's own repositories
 on this machine.
 
 positional arguments:
-  {status,install,update,check,clean-backups,restore-backup,signature,evidence}
+  {status,install,update,check,clean-backups,restore-backup,signature,verify,evidence}
     status              Show what's installed, its version, and the latest
                         GitHub version of every project.
     install             Clone and build ONE project that isn't installed yet.
@@ -33,6 +33,8 @@ positional arguments:
                         (release, the default), an unsigned commit is refused
                         (require) or installed with a warning (warn); --set
                         changes it.
+    verify              Folder of releases only: check that the files of an
+                        installed release are all there and unchanged.
     evidence            Verify the hash chain of the evidence log, optionally
                         exporting it as one JSON file.
 
@@ -73,6 +75,8 @@ eh3d-updater --cli update PROJECT --version X.Y.Z          # that release and no
 eh3d-updater --cli update PROJECT --version X.Y.Z --allow-downgrade   # needed to go back to an older one
 eh3d-updater --cli update PROJECT --preview                # copies and checks the release, changes nothing
 eh3d-updater --cli restore-backup PROJECT [--list]         # the version that was in use before
+eh3d-updater --cli verify PROJECT                          # are the files of the installed release all there and unchanged?
+eh3d-updater --cli update PROJECT --reinstall              # puts the version in use in place again; the damaged copy is set aside
 ```
 
 A folder of releases holds `<folder>/<repository>/dist/release-X.Y.Z` or `<folder>/<repository>/release-X.Y.Z`. A release is installed only

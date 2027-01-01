@@ -1,10 +1,10 @@
 # =============================================================================
 # EH3D-UPDATER - Generate the Windows application icon from the official
-# HYDRA-UMC SVG identity asset: generate_app_icon.py
+# EH3D SVG identity asset: generate_app_icon.py
 # Copyright (C) 2026 JuanenRac (Electro Hobby 3D) <electrohobby3d@gmail.com>
 # GPL-3.0-or-later - see LICENSE
 # =============================================================================
-"""Render the public HYDRA-UMC SVG into the icon consumed by Windows.
+"""Render the public EH3D_UPDATER SVG into the icon consumed by Windows.
 
 The source of truth remains images/EH3D_UPDATER_ICON.svg.  This small tool is
 kept in the repository so a future branding change can regenerate the ICO

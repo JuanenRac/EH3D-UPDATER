@@ -70,6 +70,7 @@ def test_a_release_candidate_tag_is_not_taken_for_a_release(tmp_path: Path):
     made = make_remote(tmp_path)
     for tag in ("v1.9.0", "v1.10.0", "v1.10.0-rc1", "v2"):
         git("tag", tag, cwd=made.checkout)
+        git("push", "origin", tag, cwd=made.checkout)
     refused = str(release_candidate(made.checkout, SignaturePolicy(True, release_tags=True)))
     assert "v1.10.0" in refused and "rc1" not in refused
 

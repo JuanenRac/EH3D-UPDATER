@@ -19,7 +19,6 @@ permissions:
 jobs:
   baseline:
     name: Validate project baseline
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -67,7 +66,6 @@ jobs:
         run: python -I tools/changelog_pr_check.py --base "origin/$BASE_REF"
   python-versions:
     name: Tests on Python ${{ matrix.python-version }} (no Qt)
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -92,7 +90,6 @@ jobs:
         run: python -I -m unittest discover -s tools -p "test_python_minimum.py"
   windows:
     name: Tests on Windows
-    if: github.event_name != 'schedule'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:

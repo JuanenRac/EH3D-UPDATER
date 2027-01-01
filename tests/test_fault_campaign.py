@@ -88,11 +88,9 @@ def _steps_of_a_clean_update(tmp_path_factory, monkeypatch) -> int:
 def test_a_command_that_fails_at_any_step_never_leaves_a_half_updated_installation(tmp_path_factory, monkeypatch):
     steps = _steps_of_a_clean_update(tmp_path_factory, monkeypatch)
     assert steps >= 5, f"an update runs only {steps} commands: the campaign would try nothing"
-    rng = random.Random(SEED)
-    chosen = sorted(rng.sample(range(1, steps + 1), min(CASES, steps)))
-    for step in chosen:
-        mode = rng.choice(["exit", "missing"])
-        remote, old_head, new_head = _two_versions(tmp_path_factory.mktemp(f"step{step}"))
+    # every step of the update, not a sample of them, and both ways of failing
+    for step, mode in [(step, mode) for step in range(1, steps + 1) for mode in ("exit", "missing")]:
+        remote, old_head, new_head = _two_versions(tmp_path_factory.mktemp(f"{mode}{step}"))
         with monkeypatch.context() as patch:
             _failing_at(patch, step, mode)
             results = install_or_update(entry(), remote.workspace)
@@ -102,6 +100,8 @@ def test_a_command_that_fails_at_any_step_never_leaves_a_half_updated_installati
         head = _head(remote.checkout)
         assert head in (old_head, new_head), label
         assert _version(remote.checkout) == ("1.0.0" if head == old_head else "1.1.0"), label
+        # and what is answered is what happened: done only when the new version is in place
+        assert all(r.ok for r in results) == (head == new_head), (label, [r.message for r in results])
         assert git("status", "--porcelain", cwd=remote.checkout) == "", label
 
 
