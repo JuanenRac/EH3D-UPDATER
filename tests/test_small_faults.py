@@ -108,3 +108,23 @@ def test_run_bat_hands_back_the_exit_code_of_the_program():
         creationflags=subprocess.CREATE_NO_WINDOW,
     )
     assert done.returncode == 2
+
+
+def test_the_folder_is_not_changed_while_work_is_running(tmp_path: Path, monkeypatch):
+    pytest.importorskip("PySide6")
+    from PySide6.QtCore import QCoreApplication
+
+    from eh3d_updater import qt_gui
+
+    QCoreApplication.instance() or QCoreApplication([])
+
+    def offline():
+        raise RuntimeError("offline in tests")
+
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    monkeypatch.setattr(qt_gui, "discover_remote_projects", offline)
+    monkeypatch.setattr(qt_gui, "fetch_all", lambda entries: {})
+    bridge = qt_gui.UpdaterBridge(tmp_path)
+    bridge._busy = True
+    bridge.setWorkspaceUrl(str(tmp_path / "elsewhere"))
+    assert bridge._workspace_root == tmp_path
